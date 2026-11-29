@@ -69,8 +69,12 @@
 	let initialUpdateNoticePending = true;
 	let refreshingClient = $state(false);
 	let clientUpdateDismissed = $state(false);
+	let clientUpdateCheckInProgress = false;
+	let lastClientUpdateCheck = 0;
 	async function checkClientUpdate() {
-		if (document.visibilityState !== 'visible') return;
+		if (document.visibilityState !== 'visible' || updated.current || clientUpdateCheckInProgress || Date.now() - lastClientUpdateCheck < 1000) return;
+		clientUpdateCheckInProgress = true;
+		lastClientUpdateCheck = Date.now();
 		try {
 			await Promise.all([
 				updated.check(),
@@ -78,6 +82,8 @@
 			]);
 		} catch {
 			// A server restart or offline connection can make this check fail temporarily.
+		} finally {
+			clientUpdateCheckInProgress = false;
 		}
 	}
 	async function refreshClient() {
@@ -677,7 +683,6 @@
 		document.addEventListener('visibilitychange', handleClientVisibility);
 		window.addEventListener('focus', handleClientVisibility);
 		void checkClientUpdate();
-		const clientUpdateTimer = setInterval(() => void checkClientUpdate(), 5 * 60 * 1000);
 		if (data.serverUpdatesEnabled) void refreshUpdateStatus();
 		const updateStatusTimer = setInterval(() => { if (data.serverUpdatesEnabled) void refreshUpdateStatus(); }, 60 * 60 * 1000);
 		isNativeAndroidApp = /AporiaAndroid/i.test(navigator.userAgent);
@@ -764,7 +769,6 @@
 		}
 
 		return () => {
-			clearInterval(clientUpdateTimer);
 			document.removeEventListener('visibilitychange', handleClientVisibility);
 			window.removeEventListener('focus', handleClientVisibility);
 			clearInterval(updateStatusTimer);
