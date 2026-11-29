@@ -68,6 +68,7 @@
 	let updateDialogTrigger: HTMLElement | null = null;
 	let initialUpdateNoticePending = true;
 	let refreshingClient = $state(false);
+	let clientUpdateDismissed = $state(false);
 	async function checkClientUpdate() {
 		if (document.visibilityState !== 'visible') return;
 		try {
@@ -1189,10 +1190,11 @@
 	style:--editor-font-scale="{editorTextSize / 16}"
 	use:sidebarGesture={{ enabled: isMobile, open: isSidebarOpen, onOpenChange: (open) => isSidebarOpen = open }}
 >
-	{#if updated.current}
+	{#if updated.current && !clientUpdateDismissed}
 		<div class="client-update-notice" role="status">
 			<span>Aporia has been updated. Refresh to see the changes.</span>
 			<button type="button" disabled={refreshingClient} onclick={refreshClient}>{refreshingClient ? 'Refreshing…' : 'Refresh'}</button>
+			<button type="button" class="client-update-dismiss" aria-label="Dismiss refresh notice" onclick={() => clientUpdateDismissed = true}><X size={18} /></button>
 		</div>
 	{/if}
 	<!-- Sidebar -->
@@ -1457,22 +1459,21 @@
 		const bounds = event.currentTarget.getBoundingClientRect();
 		if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) event.currentTarget.close();
 	}}>
-		<div class="notion-import-modal-header">
-			<h2 id="update-dialog-title">Aporia update</h2>
-			<button type="button" class="notion-import-modal-close" onclick={() => updateDialog?.close()} aria-label="Close update information">×</button>
-		</div>
-		<div class="update-details" aria-live="polite">
-			<div class="update-status">
+		<div class="notion-import-modal-header update-dialog-header">
+			<h2 id="update-dialog-title" class="update-status" aria-live="polite">
 				{#if !checkingUpdates && updateStatus?.status === 'available'}<span class="update-status-icon"><Bell size={16} aria-hidden="true" /></span>{/if}
 				<span>{checkingUpdates ? 'Checking for updates…' : updateStatus?.status === 'available' ? 'Update available' : updateStatus?.status === 'up-to-date' ? 'Up to date' : updateStatus?.status === 'no-release' ? 'Build information unavailable' : updateStatus?.status === 'error' ? 'Could not check for updates' : 'Checking for updates…'}</span>
-			</div>
-			{#if !checkingUpdates && updateStatus?.status === 'available'}
+			</h2>
+			<button type="button" class="notion-import-modal-close" onclick={() => updateDialog?.close()} aria-label="Close update information">×</button>
+		</div>
+		{#if !checkingUpdates && updateStatus?.status === 'available'}
+			<div class="update-details">
 				<div class="update-links">
 					<a href={updateStatus.releaseUrl ?? 'https://github.com/kinanqazan/aporia/commits/main'} target="_blank" rel="noopener noreferrer">View changes</a>
 					<a href="https://github.com/kinanqazan/aporia#updating-aporia" target="_blank" rel="noopener noreferrer">How to update</a>
 				</div>
-			{/if}
-		</div>
+			</div>
+		{/if}
 		{#if updateStatus?.status === 'error' && !checkingUpdates}
 			<button type="button" class="settings-action" onclick={() => refreshUpdateStatus(true)}><RotateCcw size={16} /><span>Try again</span></button>
 		{/if}
@@ -2101,9 +2102,11 @@
 	.update-notice :global(svg) { flex: 0 0 auto; }
 	.update-dialog { position: fixed; inset: 0; margin: auto; width: min(320px, calc(100vw - 32px)); height: fit-content; max-height: calc(100dvh - 32px); overflow: auto; border: 1px solid var(--border-color); border-radius: 12px; padding: 20px; background: var(--bg-canvas); color: var(--text-main); }
 	.update-dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
-	.client-update-notice { position: fixed; z-index: 300; top: calc(12px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-canvas); color: var(--text-main); box-shadow: 0 4px 20px rgb(0 0 0 / 16%); font-size: 13px; }
+	.client-update-notice { position: fixed; z-index: 300; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(360px, calc(100% - 32px)); display: flex; align-items: center; gap: 12px; padding: 16px; border: 1px solid var(--border-color); border-radius: 10px; background: var(--bg-canvas); color: var(--text-main); box-shadow: 0 6px 24px rgb(0 0 0 / 22%); font-size: 15px; line-height: 1.4; }
 	.client-update-notice button { flex-shrink: 0; cursor: pointer; color: var(--text-main); font-weight: 600; }
-	.update-details { color: var(--text-muted); font-size: 14px; line-height: 1.5; margin-top: 12px; }
+	.client-update-dismiss { display: flex; align-items: center; justify-content: center; color: var(--text-muted) !important; }
+	.update-details { color: var(--text-muted); font-size: 14px; line-height: 1.5; }
+	.update-dialog-header { align-items: center; }
 	.update-status { display: flex; align-items: center; gap: 10px; color: var(--text-main); font-weight: 500; }
 	.update-status-icon { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; flex: 0 0 auto; border-radius: 9px; background: #f5eddc; color: #75521d; }
 	:global(.dark) .update-status-icon { background: #332b1f; color: #e1bb79; }
