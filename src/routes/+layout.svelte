@@ -62,6 +62,13 @@
 	let updateStatus = $state<UpdateStatus | null>(null);
 	let checkingUpdates = $state(false);
 	let updateRetryTimer: ReturnType<typeof setTimeout> | undefined;
+	let updateDialog = $state<HTMLDialogElement | null>(null);
+	let updateDialogTrigger: HTMLElement | null = null;
+	function openUpdateDialog() {
+		updateDialogTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		updateDialog?.showModal();
+		void refreshUpdateStatus(true);
+	}
 	async function refreshUpdateStatus(force = false) {
 		if (checkingUpdates) return;
 		checkingUpdates = true;
@@ -1194,7 +1201,7 @@
 		<!-- Trash & Export -->
 		<div class="sidebar-footer">
 			{#if updateStatus?.status === 'available'}
-				<button type="button" class="update-notice" onclick={() => { isSettingsOpen = true; isTrashOpen = false; if (isMobile) isSidebarOpen = false; }}>Update available <span>→</span></button>
+				<button type="button" class="update-notice" onclick={() => { isSettingsOpen = true; isTrashOpen = false; if (isMobile) isSidebarOpen = false; openUpdateDialog(); }}>Update available <span>→</span></button>
 			{/if}
 			<div class="footer-row">
 				<button type="button" class="sidebar-profile" onclick={() => {
@@ -1377,6 +1384,26 @@
 			</div>
 		</div>
 	{/if}
+
+	<dialog class="update-dialog" bind:this={updateDialog} aria-labelledby="update-dialog-title" onclose={() => updateDialogTrigger?.focus()}>
+		<div class="notion-import-modal-header">
+			<h2 id="update-dialog-title">Server updates</h2>
+			<button type="button" class="notion-import-modal-close" onclick={() => updateDialog?.close()} aria-label="Close update information">×</button>
+		</div>
+		<div class="update-details" aria-live="polite">
+			<div>{checkingUpdates ? 'Checking for updates…' : updateStatus?.status === 'available' ? 'Update available' : updateStatus?.status === 'up-to-date' ? 'Up to date' : updateStatus?.status === 'no-release' ? 'Build information unavailable' : updateStatus?.status === 'error' ? 'Could not check for updates' : 'Checking for updates…'}</div>
+			<div>Current build: {updateStatus?.currentVersion ?? '—'}</div>
+			{#if updateStatus?.checkedAt}<div>Last checked: {new Date(updateStatus.checkedAt).toLocaleString()}</div>{/if}
+			{#if !checkingUpdates && updateStatus?.status === 'available'}
+				<a href={updateStatus.releaseUrl ?? 'https://github.com/kinanqazan/aporia/commits/main'} target="_blank" rel="noopener noreferrer">View changes</a>
+				<p>To update with Docker Compose, run these commands on your server in your Compose directory:</p>
+				<pre>docker compose pull<br />docker compose up -d</pre>
+			{/if}
+		</div>
+		{#if updateStatus?.status === 'error' && !checkingUpdates}
+			<button type="button" class="settings-action" onclick={() => refreshUpdateStatus(true)}><RotateCcw size={16} /><span>Try again</span></button>
+		{/if}
+	</dialog>
 
 	{#if notionImportDialogOpen}
 		<div class="notion-import-modal-backdrop" role="presentation">
@@ -1574,23 +1601,6 @@
 					</div>
 				</div>
 
-				{#if data.serverUpdatesEnabled}
-				<div class="settings-section">
-					<span class="settings-section-title">Server updates</span>
-					<div class="update-details" aria-live="polite">
-						<div>Current build: {updateStatus?.currentVersion ?? '—'}</div>
-						<div>{updateStatus?.status === 'available' ? 'Update available' : updateStatus?.status === 'up-to-date' ? 'Up to date' : updateStatus?.status === 'no-release' ? 'Build information unavailable' : updateStatus?.status === 'error' ? 'Could not check for updates' : 'Checking for updates…'}</div>
-						{#if updateStatus?.checkedAt}<div>Last checked: {new Date(updateStatus.checkedAt).toLocaleString()}</div>{/if}
-						{#if updateStatus?.status === 'available'}
-							<a href={updateStatus.releaseUrl ?? 'https://github.com/kinanqazan/aporia/commits/main'} target="_blank" rel="noopener noreferrer">View changes</a>
-							<p>To update with Docker Compose, run these commands on your server in your Compose directory:</p>
-							<pre>docker compose pull<br />docker compose up -d</pre>
-						{/if}
-					</div>
-					<button type="button" class="settings-action" disabled={checkingUpdates} onclick={() => refreshUpdateStatus(true)}><RotateCcw size={16} /><span>{checkingUpdates ? 'Checking…' : 'Check for updates'}</span></button>
-				</div>
-				{/if}
-
 				<div class="settings-section settings-appearance">
 					<button type="button" class="settings-action" onclick={toggleTheme}>
 						<span class="theme-icon theme-icon-light-mode" aria-hidden="true"><Moon size={18} /></span>
@@ -1718,6 +1728,12 @@
 						<span>{isNotionPreviewInProgress ? 'Reading Notion export…' : 'Import from Notion'}</span>
 					</button>
 				</div>
+
+				{#if data.serverUpdatesEnabled}
+					<div class="settings-section">
+						<button type="button" class="settings-action" onclick={openUpdateDialog}><RotateCcw size={16} /><span>Check for updates</span></button>
+					</div>
+				{/if}
 
 				<div class="settings-section settings-account-section">
 					<span class="settings-section-title">Account</span>
@@ -2004,6 +2020,8 @@
 
 <style>
 	.update-notice { display: flex; justify-content: space-between; width: 100%; border: 0; border-radius: 6px; padding: 8px 10px; background: var(--bg-hover); color: var(--text-main); cursor: pointer; text-align: left; font-size: 13px; }
+	.update-dialog { width: min(460px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow: auto; border: 1px solid var(--border-color); border-radius: 12px; padding: 20px; background: var(--bg-canvas); color: var(--text-main); }
+	.update-dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
 	.update-details { color: var(--text-muted); font-size: 13px; line-height: 1.6; padding: 4px 10px; }
 	.update-details a { color: var(--text-main); }
 	.update-details p { margin: 8px 0 4px; }
