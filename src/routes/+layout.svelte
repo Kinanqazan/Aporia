@@ -33,7 +33,8 @@
 		BookOpen,
 		Palette,
 		ArrowLeft,
-		CheckSquare
+		CheckSquare,
+		Bell
 	} from 'lucide-svelte';
 	import type { PageNode } from '$lib/server/pages';
 	import { parseExpandedSidebarState, serializeExpandedSidebarState } from '$lib/sidebar-state.js';
@@ -65,6 +66,7 @@
 	let updateRetryTimer: ReturnType<typeof setTimeout> | undefined;
 	let updateDialog = $state<HTMLDialogElement | null>(null);
 	let updateDialogTrigger: HTMLElement | null = null;
+	let initialUpdateNoticePending = true;
 	let refreshingClient = $state(false);
 	async function checkClientUpdate() {
 		if (document.visibilityState !== 'visible') return;
@@ -97,9 +99,24 @@
 		}
 	}
 	function openUpdateDialog() {
+		initialUpdateNoticePending = false;
 		updateDialogTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-		updateDialog?.showModal();
+		if (updateDialog && !updateDialog.open) updateDialog.showModal();
 		void refreshUpdateStatus(true);
+	}
+	function showInitialUpdateNotice(status: UpdateStatus) {
+		if (!initialUpdateNoticePending || status.status === 'checking') return;
+		initialUpdateNoticePending = false;
+		if (status.status !== 'available' || !status.latestVersion || !updateDialog || updateDialog.open) return;
+		const storageKey = 'aporia-update-notice';
+		try {
+			if (sessionStorage.getItem(storageKey) === status.latestVersion) return;
+			sessionStorage.setItem(storageKey, status.latestVersion);
+		} catch {
+			// The notice still works when browser storage is unavailable.
+		}
+		updateDialogTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		updateDialog.showModal();
 	}
 	async function refreshUpdateStatus(force = false) {
 		if (checkingUpdates) return;
@@ -109,6 +126,7 @@
 			if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) throw new Error('Update check failed');
 			updateStatus = await response.json();
 			if (updateStatus?.status === 'checking') updateRetryTimer = setTimeout(() => void refreshUpdateStatus(), 2000);
+			else if (updateStatus) showInitialUpdateNotice(updateStatus);
 		} catch {
 			updateStatus = { currentVersion: updateStatus?.currentVersion ?? 'Unknown', latestVersion: null, releaseUrl: null, checkedAt: null, status: 'error' };
 		} finally { checkingUpdates = false; }
@@ -125,6 +143,7 @@
 		if (!isSavingStartupPage) startupPageSelection = savedStartupPage();
 	});
 	let isSharePageMenuOpen = $state(false);
+	let sharePageMenuEl = $state<HTMLDetailsElement | null>(null);
 	let isSavingSharePage = $state(false);
 	let sharePageSettingError = $state('');
 
@@ -685,6 +704,9 @@
 			}
 			if (isStartupPageMenuOpen && startupPageMenuEl && !startupPageMenuEl.contains(e.target as Node)) {
 				isStartupPageMenuOpen = false;
+			}
+			if (isSharePageMenuOpen && sharePageMenuEl && !sharePageMenuEl.contains(e.target as Node)) {
+				isSharePageMenuOpen = false;
 			}
 			if (openMenuPageId) {
 				openMenuPageId = null;
@@ -1247,7 +1269,7 @@
 		<!-- Trash & Export -->
 		<div class="sidebar-footer">
 			{#if updateStatus?.status === 'available'}
-				<button type="button" class="update-notice" onclick={() => { isSettingsOpen = true; isTrashOpen = false; if (isMobile) isSidebarOpen = false; openUpdateDialog(); }}>Update available <span>→</span></button>
+				<button type="button" class="update-notice" onclick={openUpdateDialog}><Bell size={16} aria-hidden="true" /><span>Update available</span></button>
 			{/if}
 			<div class="footer-row">
 				<button type="button" class="sidebar-profile" onclick={() => {
@@ -1431,7 +1453,10 @@
 		</div>
 	{/if}
 
-	<dialog class="update-dialog" bind:this={updateDialog} aria-labelledby="update-dialog-title" onclose={() => updateDialogTrigger?.focus()}>
+	<dialog class="update-dialog" bind:this={updateDialog} aria-labelledby="update-dialog-title" onclose={() => updateDialogTrigger?.focus()} onclick={(event) => {
+		const bounds = event.currentTarget.getBoundingClientRect();
+		if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) event.currentTarget.close();
+	}}>
 		<div class="notion-import-modal-header">
 			<h2 id="update-dialog-title">Server updates</h2>
 			<button type="button" class="notion-import-modal-close" onclick={() => updateDialog?.close()} aria-label="Close update information">×</button>
@@ -1657,6 +1682,7 @@
 					</button>
 				</div>
 
+				<div class="settings-page-options">
 				<div class="settings-section">
 					<span class="settings-section-title">Startup</span>
 					<form method="POST" action="/?/startupPage" class="default-page-setting" use:enhance={() => {
@@ -1677,7 +1703,7 @@
 								event.currentTarget.querySelector('summary')?.focus();
 							}
 						}}>
-							<summary aria-label="Startup page" aria-disabled={isSavingStartupPage} onclick={(event) => { if (isSavingStartupPage) event.preventDefault(); }}>
+							<summary aria-label="Startup page" aria-disabled={isSavingStartupPage} onclick={(event) => { if (isSavingStartupPage) event.preventDefault(); else if (!isStartupPageMenuOpen) isSharePageMenuOpen = false; }}>
 								<span>{startupPageSelection === 'first' ? 'First page' : startupPageSelection === 'last' ? 'Last opened page' : sharePageOptions.find((option) => `page:${option.page.id}` === startupPageSelection)?.page.title ?? 'First page'}</span>
 								<ChevronDown size={16} aria-hidden="true" />
 							</summary>
@@ -1700,14 +1726,14 @@
 					<span class="settings-section-title">Sharing</span>
 					<div class="default-page-setting">
 						<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-						<details class="startup-page-select" bind:open={isSharePageMenuOpen} onkeydown={(event) => {
+						<details class="startup-page-select" bind:this={sharePageMenuEl} bind:open={isSharePageMenuOpen} onkeydown={(event) => {
 							if (event.key === 'Escape' && isSharePageMenuOpen) {
 								event.preventDefault();
 								isSharePageMenuOpen = false;
 								event.currentTarget.querySelector('summary')?.focus();
 							}
 						}}>
-							<summary aria-label="Default sharing page" aria-disabled={isSavingSharePage} onclick={(event) => { if (isSavingSharePage) event.preventDefault(); }}>
+							<summary aria-label="Default sharing page" aria-disabled={isSavingSharePage} onclick={(event) => { if (isSavingSharePage) event.preventDefault(); else if (!isSharePageMenuOpen) isStartupPageMenuOpen = false; }}>
 								<span>{sharePageOptions.find((option) => option.page.id === data.defaultSharePageId)?.page.title ?? 'Current page'}</span>
 								<ChevronDown size={16} aria-hidden="true" />
 							</summary>
@@ -1721,6 +1747,7 @@
 						</details>
 						{#if sharePageSettingError}<span class="default-page-error" role="alert">{sharePageSettingError}</span>{/if}
 					</div>
+				</div>
 				</div>
 
 				{#if isNativeAndroidApp}
@@ -1777,12 +1804,6 @@
 					</button>
 				</div>
 
-				{#if data.serverUpdatesEnabled}
-					<div class="settings-section">
-						<button type="button" class="settings-action" onclick={openUpdateDialog}><RotateCcw size={16} /><span>Check for updates</span></button>
-					</div>
-				{/if}
-
 				<div class="settings-section settings-account-section">
 					<span class="settings-section-title">Account</span>
 					<a href="/change-password" class="settings-action" onclick={() => isSettingsOpen = false}>
@@ -1802,6 +1823,11 @@
 						</button>
 					</form>
 				</div>
+				{#if data.serverUpdatesEnabled}
+					<div class="settings-section">
+						<button type="button" class="settings-action" onclick={openUpdateDialog}><RotateCcw size={16} /><span>Check for updates</span></button>
+					</div>
+				{/if}
 			</div>
 		{/if}
 
@@ -2067,7 +2093,10 @@
 </script>
 
 <style>
-	.update-notice { display: flex; justify-content: space-between; width: 100%; border: 0; border-radius: 6px; padding: 8px 10px; background: var(--bg-hover); color: var(--text-main); cursor: pointer; text-align: left; font-size: 13px; }
+	.update-notice { display: flex; align-items: center; gap: 9px; width: 100%; border: 0; border-radius: 7px; padding: 9px 10px; background: color-mix(in srgb, var(--accent-color) 14%, var(--sidebar-surface)); color: var(--accent-color); cursor: pointer; text-align: left; font-size: 13px; font-weight: 600; }
+	.update-notice:hover { background: color-mix(in srgb, var(--accent-color) 22%, var(--sidebar-surface)); }
+	.update-notice:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
+	.update-notice :global(svg) { flex: 0 0 auto; }
 	.update-dialog { position: fixed; inset: 0; margin: auto; width: min(460px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; border: 1px solid var(--border-color); border-radius: 12px; padding: 20px; background: var(--bg-canvas); color: var(--text-main); }
 	.update-dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
 	.client-update-notice { position: fixed; z-index: 300; top: calc(12px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-canvas); color: var(--text-main); box-shadow: 0 4px 20px rgb(0 0 0 / 16%); font-size: 13px; }
@@ -2386,6 +2415,8 @@
 	}
 
 	.settings-appearance { padding-top: 0; }
+	.settings-page-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-width: 460px; }
+	.settings-page-options .settings-section { min-width: 0; margin-top: 0; }
 
 	.default-page-setting { padding: 4px 9px; }
 	.startup-page-select { position: relative; width: min(100%, 220px); }
