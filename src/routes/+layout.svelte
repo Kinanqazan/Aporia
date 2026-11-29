@@ -58,6 +58,22 @@
 	let isNativeAndroidApp = $state(false);
 	let isTrashOpen = $state(false);
 	let isSettingsOpen = $state(false);
+	type UpdateStatus = { currentVersion: string; latestVersion: string | null; releaseUrl: string | null; checkedAt: string | null; status: 'checking' | 'up-to-date' | 'available' | 'no-release' | 'error' };
+	let updateStatus = $state<UpdateStatus | null>(null);
+	let checkingUpdates = $state(false);
+	let updateRetryTimer: ReturnType<typeof setTimeout> | undefined;
+	async function refreshUpdateStatus(force = false) {
+		if (checkingUpdates) return;
+		checkingUpdates = true;
+		try {
+			const response = await fetch('/api/updates', { method: force ? 'POST' : 'GET', cache: 'no-store' });
+			if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) throw new Error('Update check failed');
+			updateStatus = await response.json();
+			if (updateStatus?.status === 'checking') updateRetryTimer = setTimeout(() => void refreshUpdateStatus(), 2000);
+		} catch {
+			updateStatus = { currentVersion: updateStatus?.currentVersion ?? 'Unknown', latestVersion: null, releaseUrl: null, checkedAt: null, status: 'error' };
+		} finally { checkingUpdates = false; }
+	}
 	function savedStartupPage() {
 		return data.startupMode === 'last' ? 'last' : data.defaultPageId ? `page:${data.defaultPageId}` : 'first';
 	}
@@ -598,6 +614,8 @@
 		};
 		
 		handleResize();
+		if (data.serverUpdatesEnabled) void refreshUpdateStatus();
+		const updateStatusTimer = setInterval(() => { if (data.serverUpdatesEnabled) void refreshUpdateStatus(); }, 60 * 60 * 1000);
 		isNativeAndroidApp = /AporiaAndroid/i.test(navigator.userAgent);
 		window.addEventListener('resize', handleResize);
 		const handleNativeShare = () => void processNativeShares();
@@ -679,6 +697,8 @@
 		}
 
 		return () => {
+			clearInterval(updateStatusTimer);
+			clearTimeout(updateRetryTimer);
 			clearTimeout(cleanupMessageTimer);
 			window.removeEventListener('resize', handleResize);
 			window.removeEventListener('aporia-native-share', handleNativeShare);
@@ -1173,6 +1193,9 @@
 
 		<!-- Trash & Export -->
 		<div class="sidebar-footer">
+			{#if updateStatus?.status === 'available'}
+				<button type="button" class="update-notice" onclick={() => { isSettingsOpen = true; isTrashOpen = false; if (isMobile) isSidebarOpen = false; }}>Update available <span>→</span></button>
+			{/if}
 			<div class="footer-row">
 				<button type="button" class="sidebar-profile" onclick={() => {
 					isSettingsOpen = !isSettingsOpen;
@@ -1550,6 +1573,23 @@
 						<span class="settings-panel-title">Settings</span>
 					</div>
 				</div>
+
+				{#if data.serverUpdatesEnabled}
+				<div class="settings-section">
+					<span class="settings-section-title">Server updates</span>
+					<div class="update-details" aria-live="polite">
+						<div>Current version: {updateStatus?.currentVersion ?? '—'}</div>
+						<div>{updateStatus?.status === 'available' ? `Version ${updateStatus.latestVersion} is available` : updateStatus?.status === 'up-to-date' ? 'Up to date' : updateStatus?.status === 'no-release' ? 'No server releases published yet' : updateStatus?.status === 'error' ? 'Could not check for updates' : 'Checking for updates…'}</div>
+						{#if updateStatus?.checkedAt}<div>Last checked: {new Date(updateStatus.checkedAt).toLocaleString()}</div>{/if}
+						{#if updateStatus?.status === 'available'}
+							<a href={updateStatus.releaseUrl ?? 'https://github.com/kinanqazan/aporia/releases'} target="_blank" rel="noopener noreferrer">View release notes</a>
+							<p>To update with Docker Compose, run these commands on your server in your Compose directory:</p>
+							<pre>docker compose pull<br />docker compose up -d</pre>
+						{/if}
+					</div>
+					<button type="button" class="settings-action" disabled={checkingUpdates} onclick={() => refreshUpdateStatus(true)}><RotateCcw size={16} /><span>{checkingUpdates ? 'Checking…' : 'Check for updates'}</span></button>
+				</div>
+				{/if}
 
 				<div class="settings-section settings-appearance">
 					<button type="button" class="settings-action" onclick={toggleTheme}>
@@ -1963,6 +2003,11 @@
 </script>
 
 <style>
+	.update-notice { display: flex; justify-content: space-between; width: 100%; border: 0; border-radius: 6px; padding: 8px 10px; background: var(--bg-hover); color: var(--text-main); cursor: pointer; text-align: left; font-size: 13px; }
+	.update-details { color: var(--text-muted); font-size: 13px; line-height: 1.6; padding: 4px 10px; }
+	.update-details a { color: var(--text-main); }
+	.update-details p { margin: 8px 0 4px; }
+	.update-details pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 6px; }
 	.theme-icon { display: inline-flex; }
 	.theme-icon-dark-mode { display: none; }
 	:global(html.dark) .theme-icon-light-mode { display: none; }

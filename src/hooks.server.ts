@@ -1,5 +1,6 @@
 import { redirect, type Handle } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
+import { building } from '$app/environment';
 import {
 	getValidSession,
 	isPasswordConfigured,
@@ -7,6 +8,9 @@ import {
 	sessionCookieOptions
 } from '$lib/server/auth';
 import { authorizeMcpRequest } from '$lib/server/mcp/auth.js';
+import { startUpdateChecks } from '$lib/server/update-check';
+
+if (!building && env.VERCEL !== '1') startUpdateChecks();
 
 export const handle: Handle = async ({ event, resolve }) => {
 	const path = event.url.pathname;

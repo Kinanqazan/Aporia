@@ -5,6 +5,7 @@ import { parseExpandedSidebarState } from '$lib/sidebar-state.js';
 import { pageVersion } from '$lib/server/mcp/versions';
 import { getUsername, hasValidSession, SESSION_COOKIE_NAME } from '$lib/server/auth';
 import { normalizeIconColor } from '$lib/icon-colors';
+import { env } from '$env/dynamic/private';
 
 export const load: LayoutServerLoad = async ({ cookies }) => {
 	const activePages = await getActivePages();
@@ -77,6 +78,7 @@ export const load: LayoutServerLoad = async ({ cookies }) => {
 	}
 
 	return {
+		serverUpdatesEnabled: env.VERCEL !== '1',
 		username: hasValidSession(cookies.get(SESSION_COOKIE_NAME)) ? getUsername() : undefined,
 		activePages: activePages.map((page) => ({ ...page, version: pageVersion(page.revision) })),
 		trashPages: trashPages.map((page) => ({ ...page, version: pageVersion(page.revision) })),

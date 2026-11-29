@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { invalidateAll } from '$app/navigation';
+	import { invalidateAll, pushState } from '$app/navigation';
 	import { page } from '$app/stores';
 	import { onMount, onDestroy, getContext, untrack } from 'svelte';
 	import { Editor, Extension, ResizableNodeView, mergeAttributes } from '@tiptap/core';
@@ -42,7 +42,7 @@
 		Heading1, Heading2, Heading3, Type, Quote, Code, 
 		List, ListOrdered, Bold, Italic, Link as LinkIcon, Bookmark, Palette, Feather,
 		CheckSquare, Minus, Table as TableIcon, ChevronRight,
-		ChevronDown, ChevronsDownUp, ChevronsUpDown, Database, Image as ImageIcon, Paperclip, X, ZoomIn, ZoomOut, RotateCcw, Undo2
+		ChevronDown, ChevronsDownUp, ChevronsUpDown, Database, Image as ImageIcon, Paperclip, X, Undo2
 	} from 'lucide-svelte';
 
 	import { CURATED_ICONS } from '$lib/icons';
@@ -406,8 +406,12 @@
 	let imageViewerPan = $state({ x: 0, y: 0 });
 	let isImageViewerPanning = $state(false);
 	let imageViewerGestureMoved = false;
+	let imageViewerStartedOnImage = false;
 	let imageViewerDragStart = { x: 0, y: 0 };
 	let imageViewerPanStart = { x: 0, y: 0 };
+	const imageViewerPointers = new Map<number, { x: number; y: number }>();
+	let imageViewerPinchStart: { distance: number; zoom: number; center: { x: number; y: number }; pan: { x: number; y: number } } | null = null;
+	let imageViewerHistoryOpen = false;
 	const IMAGE_VIEWER_MIN_ZOOM = 0.5;
 	const IMAGE_VIEWER_MAX_ZOOM = 4;
 
@@ -422,10 +426,16 @@
 		};
 		imageViewerZoom = 1;
 		imageViewerPan = { x: 0, y: 0 };
+		pushState('', { ...$page.state, imageViewer: true });
+		imageViewerHistoryOpen = true;
 		document.body.classList.add('image-viewer-open');
 	}
 
-	function closeImageViewer() {
+	function closeImageViewer(fromHistory = false) {
+		if (!fromHistory && imageViewerHistoryOpen) history.back();
+		imageViewerHistoryOpen = false;
+		imageViewerPointers.clear();
+		imageViewerPinchStart = null;
 		imageViewer = null;
 		isImageViewerPanning = false;
 		document.body.classList.remove('image-viewer-open');
@@ -449,6 +459,10 @@
 		imageViewerPan = { x: 0, y: 0 };
 	}
 
+	function handleImageViewerPopstate() {
+		if (imageViewer && imageViewerHistoryOpen) closeImageViewer(true);
+	}
+
 	function handleImageViewerKeydown(event: KeyboardEvent) {
 		if (!imageViewer) return;
 		if (event.key === 'Escape') {
@@ -467,31 +481,62 @@
 	}
 
 	function handleImageViewerPointerDown(event: PointerEvent) {
-		if (imageViewerZoom <= 1) return;
-		const target = event.target as HTMLElement;
-		if (!target.closest('.image-viewer-image')) return;
-
-		isImageViewerPanning = true;
-		imageViewerGestureMoved = false;
-		imageViewerDragStart = { x: event.clientX, y: event.clientY };
-		imageViewerPanStart = { ...imageViewerPan };
-		(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-		event.preventDefault();
+		if (event.pointerType === 'mouse' && event.button !== 0) return;
+		const target = event.currentTarget as HTMLElement;
+		imageViewerPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+		target.setPointerCapture(event.pointerId);
+		if (imageViewerPointers.size === 1) {
+			imageViewerGestureMoved = false;
+			imageViewerStartedOnImage = event.target instanceof Element && !!event.target.closest('.image-viewer-image');
+			imageViewerDragStart = { x: event.clientX, y: event.clientY };
+			imageViewerPanStart = { ...imageViewerPan };
+		} else if (imageViewerPointers.size === 2) {
+			const [a, b] = [...imageViewerPointers.values()];
+			const rect = target.querySelector('.image-viewer-image')!.getBoundingClientRect();
+			const origin = { x: (rect.left + rect.right) / 2 - imageViewerPan.x, y: (rect.top + rect.bottom) / 2 - imageViewerPan.y };
+			imageViewerPinchStart = {
+				distance: Math.hypot(b.x - a.x, b.y - a.y) || 1,
+				zoom: imageViewerZoom,
+				center: { x: (a.x + b.x) / 2 - origin.x, y: (a.y + b.y) / 2 - origin.y },
+				pan: { ...imageViewerPan }
+			};
+			imageViewerGestureMoved = true;
+		}
+		isImageViewerPanning = imageViewerPointers.size > 1 || imageViewerZoom > 1;
 	}
 
 	function handleImageViewerPointerMove(event: PointerEvent) {
-		if (!isImageViewerPanning) return;
-		if (Math.abs(event.clientX - imageViewerDragStart.x) > 4 || Math.abs(event.clientY - imageViewerDragStart.y) > 4) {
-			imageViewerGestureMoved = true;
+		if (!imageViewerPointers.has(event.pointerId)) return;
+		imageViewerPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+		if (imageViewerPointers.size >= 2 && imageViewerPinchStart) {
+			const [a, b] = [...imageViewerPointers.values()];
+			const rect = (event.currentTarget as HTMLElement).querySelector('.image-viewer-image')!.getBoundingClientRect();
+			const center = { x: (a.x + b.x) / 2 - ((rect.left + rect.right) / 2 - imageViewerPan.x), y: (a.y + b.y) / 2 - ((rect.top + rect.bottom) / 2 - imageViewerPan.y) };
+			const zoom = Math.min(IMAGE_VIEWER_MAX_ZOOM, Math.max(IMAGE_VIEWER_MIN_ZOOM,
+				imageViewerPinchStart.zoom * Math.hypot(b.x - a.x, b.y - a.y) / imageViewerPinchStart.distance));
+			const ratio = zoom / imageViewerPinchStart.zoom;
+			imageViewerZoom = zoom;
+			imageViewerPan = {
+				x: center.x - (imageViewerPinchStart.center.x - imageViewerPinchStart.pan.x) * ratio,
+				y: center.y - (imageViewerPinchStart.center.y - imageViewerPinchStart.pan.y) * ratio
+			};
+		} else if (imageViewerPointers.size === 1 && imageViewerZoom > 1) {
+			if (Math.abs(event.clientX - imageViewerDragStart.x) > 4 || Math.abs(event.clientY - imageViewerDragStart.y) > 4) imageViewerGestureMoved = true;
+			imageViewerPan = { x: imageViewerPanStart.x + event.clientX - imageViewerDragStart.x, y: imageViewerPanStart.y + event.clientY - imageViewerDragStart.y };
 		}
-		imageViewerPan = {
-			x: imageViewerPanStart.x + event.clientX - imageViewerDragStart.x,
-			y: imageViewerPanStart.y + event.clientY - imageViewerDragStart.y
-		};
 	}
 
 	function handleImageViewerPointerUp(event: PointerEvent) {
-		isImageViewerPanning = false;
+		imageViewerPointers.delete(event.pointerId);
+		imageViewerPinchStart = null;
+		const remaining = [...imageViewerPointers.values()][0];
+		if (remaining) {
+			imageViewerDragStart = { ...remaining };
+			imageViewerPanStart = { ...imageViewerPan };
+		} else if (imageViewerZoom <= 1) {
+			imageViewerPan = { x: 0, y: 0 };
+		}
+		isImageViewerPanning = !!remaining && imageViewerZoom > 1;
 		const target = event.currentTarget as HTMLElement;
 		if (target.hasPointerCapture(event.pointerId)) target.releasePointerCapture(event.pointerId);
 	}
@@ -501,6 +546,10 @@
 		// treat that gesture, or any click on the image itself, as a close action.
 		if (imageViewerGestureMoved) {
 			imageViewerGestureMoved = false;
+			return;
+		}
+		if (imageViewerStartedOnImage) {
+			imageViewerStartedOnImage = false;
 			return;
 		}
 		if (event.target instanceof Element && event.target.closest('.image-viewer-image')) return;
@@ -2083,6 +2132,7 @@
 		handleResize();
 		editorElement?.addEventListener('dblclick', handleEditorImageClick);
 		window.addEventListener('keydown', handleImageViewerKeydown);
+		window.addEventListener('popstate', handleImageViewerPopstate);
 		window.addEventListener('keydown', handlePageLockShortcut);
 		window.addEventListener('resize', handleResize);
 		window.addEventListener('pagehide', handlePageHide);
@@ -2127,6 +2177,7 @@
 			window.removeEventListener('dragend', handleDragEnd, { capture: true });
 			editorElement?.removeEventListener('dblclick', handleEditorImageClick);
 			window.removeEventListener('keydown', handleImageViewerKeydown);
+			window.removeEventListener('popstate', handleImageViewerPopstate);
 			window.removeEventListener('keydown', handlePageLockShortcut);
 			window.removeEventListener('resize', handleResize);
 			document.body.classList.remove('image-viewer-open');
@@ -3750,23 +3801,18 @@
 
 	{#if imageViewer}
 		<div class="image-viewer" role="dialog" aria-modal="true" aria-label="Image preview" tabindex="-1">
-			<div class="image-viewer-toolbar">
-				<div class="image-viewer-controls" aria-label="Image zoom controls">
+			<button type="button" class="image-viewer-close" onclick={() => closeImageViewer()} aria-label="Close image preview" title="Close">
+				<X size={24} />
+			</button>
+				<div class="image-viewer-controls" role="group" aria-label="Image zoom controls">
 					<button type="button" class="image-viewer-control" onclick={zoomImageViewerOut} disabled={imageViewerZoom <= IMAGE_VIEWER_MIN_ZOOM} aria-label="Zoom out" title="Zoom out">
-						<ZoomOut size={17} />
+						<Minus size={22} />
 					</button>
-					<span class="image-viewer-zoom" aria-live="polite">{Math.round(imageViewerZoom * 100)}%</span>
+					<button type="button" class="image-viewer-zoom" onclick={resetImageViewer} aria-label="Reset zoom" title="Reset zoom">{Math.round(imageViewerZoom * 100)}%</button>
 					<button type="button" class="image-viewer-control" onclick={zoomImageViewerIn} disabled={imageViewerZoom >= IMAGE_VIEWER_MAX_ZOOM} aria-label="Zoom in" title="Zoom in">
-						<ZoomIn size={17} />
-					</button>
-					<button type="button" class="image-viewer-control" onclick={resetImageViewer} aria-label="Reset zoom" title="Reset zoom">
-						<RotateCcw size={16} />
+						<Plus size={22} />
 					</button>
 				</div>
-				<button type="button" class="image-viewer-close" onclick={closeImageViewer} aria-label="Close image preview" title="Close">
-					<X size={20} />
-				</button>
-			</div>
 
 			<button
 				type="button"
@@ -4648,45 +4694,42 @@
 		color: white;
 	}
 
-	.image-viewer-toolbar {
-		position: absolute;
-		top: 16px;
-		left: 20px;
-		right: 20px;
-		z-index: 2;
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		pointer-events: none;
-	}
-
-	.image-viewer-controls,
 	.image-viewer-close {
-		pointer-events: auto;
-		border: 1px solid rgba(255, 255, 255, 0.18);
-		background: rgba(30, 30, 34, 0.82);
-		box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
-		color: white;
+		position: absolute;
+		top: calc(16px + env(safe-area-inset-top));
+		right: max(16px, env(safe-area-inset-right));
+		z-index: 2;
 	}
 
 	.image-viewer-controls {
+		position: absolute;
+		bottom: calc(12px + env(safe-area-inset-bottom));
+		left: 50%;
+		transform: translateX(-50%);
+		z-index: 2;
 		display: flex;
 		align-items: center;
-		gap: 2px;
-		padding: 4px;
-		border-radius: 8px;
+		gap: 12px;
 	}
 
 	.image-viewer-control,
-	.image-viewer-close {
+	.image-viewer-close,
+	.image-viewer-zoom {
 		display: grid;
 		place-items: center;
-		border-radius: 5px;
+		width: 44px;
+		height: 44px;
+		border: 0;
+		border-radius: 6px;
 		padding: 7px;
+		background: transparent;
+		color: white;
+		filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.9));
 	}
 
 	.image-viewer-control:hover:not(:disabled),
-	.image-viewer-close:hover {
+	.image-viewer-close:hover,
+	.image-viewer-zoom:hover {
 		background: rgba(255, 255, 255, 0.12);
 	}
 
@@ -4696,16 +4739,12 @@
 	}
 
 	.image-viewer-zoom {
-		min-width: 46px;
+		width: 58px;
 		padding: 0 4px;
-		font-size: 12px;
+		font-size: 13px;
 		font-variant-numeric: tabular-nums;
 		text-align: center;
 		color: rgba(255, 255, 255, 0.8);
-	}
-
-	.image-viewer-close {
-		border-radius: 50%;
 	}
 
 	.image-viewer-stage {
@@ -4714,7 +4753,7 @@
 		flex: 1;
 		display: grid;
 		place-items: center;
-		padding: 70px 28px 48px;
+		padding: calc(70px + env(safe-area-inset-top)) 28px calc(100px + env(safe-area-inset-bottom));
 		border: 0;
 		outline: 0;
 		background: transparent;
@@ -4730,7 +4769,7 @@
 	.image-viewer-image {
 		display: block;
 		max-width: min(92vw, 1400px);
-		max-height: calc(100vh - 120px);
+		max-height: calc(100vh - 180px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
 		width: auto;
 		height: auto;
 		object-fit: contain;
@@ -4754,7 +4793,7 @@
 
 	.image-viewer-caption {
 		position: absolute;
-		bottom: 16px;
+		bottom: calc(70px + env(safe-area-inset-bottom));
 		max-width: min(80vw, 700px);
 		margin: 0;
 		font-size: 12px;

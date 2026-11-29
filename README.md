@@ -145,6 +145,10 @@ Open your HTTPS address and immediately create your username and password. Accou
 
 To update Aporia later, run `docker compose pull` and `docker compose up -d` from the same directory.
 
+The server checks GitHub for stable Aporia server releases at startup and approximately every 24 hours. Settings also has a manual check. A notice links to the release notes and shows the Compose commands; it does not install updates. The check contacts GitHub and sends no workspace content.
+
+For maintainers: before publishing a server release, update the version in `package.json` and `package-lock.json`, merge it to `main`, and tag that commit `vX.Y.Z` with the same version. Wait until the Docker image build has succeeded, then publish a GitHub release for that tag with release notes. The update checker considers published stable `vX.Y.Z` releases only; Android releases and prereleases are ignored. Ensure the `latest` image still contains that release when publishing it. Builds made between releases retain the last version number.
+
 ---
 
 ## 📄 License
