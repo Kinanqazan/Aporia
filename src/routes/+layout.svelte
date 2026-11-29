@@ -3,6 +3,7 @@
 	import PageIcon from '$lib/components/PageIcon.svelte';
 	import { onMount, setContext } from 'svelte';
 	import { page } from '$app/stores';
+	import { updated } from '$app/state';
 	import { enhance } from '$app/forms';
 	import { invalidateAll, goto, afterNavigate } from '$app/navigation';
 	import { 
@@ -64,6 +65,37 @@
 	let updateRetryTimer: ReturnType<typeof setTimeout> | undefined;
 	let updateDialog = $state<HTMLDialogElement | null>(null);
 	let updateDialogTrigger: HTMLElement | null = null;
+	let refreshingClient = $state(false);
+	async function checkClientUpdate() {
+		if (document.visibilityState !== 'visible') return;
+		try {
+			await Promise.all([
+				updated.check(),
+				navigator.serviceWorker?.getRegistration().then((registration) => registration?.update())
+			]);
+		} catch {
+			// A server restart or offline connection can make this check fail temporarily.
+		}
+	}
+	async function refreshClient() {
+		if (refreshingClient) return;
+		refreshingClient = true;
+		try {
+			const registration = await navigator.serviceWorker?.getRegistration();
+			if (registration?.waiting) {
+				await new Promise<void>((resolve) => {
+					const timeout = setTimeout(resolve, 2000);
+					navigator.serviceWorker.addEventListener('controllerchange', () => {
+						clearTimeout(timeout);
+						resolve();
+					}, { once: true });
+					registration.waiting?.postMessage({ type: 'SKIP_WAITING' });
+				});
+			}
+		} finally {
+			window.location.reload();
+		}
+	}
 	function openUpdateDialog() {
 		updateDialogTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 		updateDialog?.showModal();
@@ -621,6 +653,11 @@
 		};
 		
 		handleResize();
+		const handleClientVisibility = () => void checkClientUpdate();
+		document.addEventListener('visibilitychange', handleClientVisibility);
+		window.addEventListener('focus', handleClientVisibility);
+		void checkClientUpdate();
+		const clientUpdateTimer = setInterval(() => void checkClientUpdate(), 5 * 60 * 1000);
 		if (data.serverUpdatesEnabled) void refreshUpdateStatus();
 		const updateStatusTimer = setInterval(() => { if (data.serverUpdatesEnabled) void refreshUpdateStatus(); }, 60 * 60 * 1000);
 		isNativeAndroidApp = /AporiaAndroid/i.test(navigator.userAgent);
@@ -704,6 +741,9 @@
 		}
 
 		return () => {
+			clearInterval(clientUpdateTimer);
+			document.removeEventListener('visibilitychange', handleClientVisibility);
+			window.removeEventListener('focus', handleClientVisibility);
 			clearInterval(updateStatusTimer);
 			clearTimeout(updateRetryTimer);
 			clearTimeout(cleanupMessageTimer);
@@ -1127,6 +1167,12 @@
 	style:--editor-font-scale="{editorTextSize / 16}"
 	use:sidebarGesture={{ enabled: isMobile, open: isSidebarOpen, onOpenChange: (open) => isSidebarOpen = open }}
 >
+	{#if updated.current}
+		<div class="client-update-notice" role="status">
+			<span>Aporia has been updated. Refresh to see the changes.</span>
+			<button type="button" disabled={refreshingClient} onclick={refreshClient}>{refreshingClient ? 'Refreshing…' : 'Refresh'}</button>
+		</div>
+	{/if}
 	<!-- Sidebar -->
 	<aside class="sidebar">
 		<div class="sidebar-header">
@@ -1392,12 +1438,14 @@
 		</div>
 		<div class="update-details" aria-live="polite">
 			<div>{checkingUpdates ? 'Checking for updates…' : updateStatus?.status === 'available' ? 'Update available' : updateStatus?.status === 'up-to-date' ? 'Up to date' : updateStatus?.status === 'no-release' ? 'Build information unavailable' : updateStatus?.status === 'error' ? 'Could not check for updates' : 'Checking for updates…'}</div>
-			<div>Current build: {updateStatus?.currentVersion ?? '—'}</div>
-			{#if updateStatus?.checkedAt}<div>Last checked: {new Date(updateStatus.checkedAt).toLocaleString()}</div>{/if}
 			{#if !checkingUpdates && updateStatus?.status === 'available'}
 				<a href={updateStatus.releaseUrl ?? 'https://github.com/kinanqazan/aporia/commits/main'} target="_blank" rel="noopener noreferrer">View changes</a>
-				<p>To update with Docker Compose, run these commands on your server in your Compose directory:</p>
-				<pre>docker compose pull<br />docker compose up -d</pre>
+				<details>
+					<summary>How to update</summary>
+					<p>Update Aporia using the tool you used to install it. For Docker Compose, run these commands on your server in the Compose directory:</p>
+					<pre>docker compose pull<br />docker compose up -d</pre>
+					<p>For other setups, follow your platform's update instructions.</p>
+				</details>
 			{/if}
 		</div>
 		{#if updateStatus?.status === 'error' && !checkingUpdates}
@@ -2020,8 +2068,12 @@
 
 <style>
 	.update-notice { display: flex; justify-content: space-between; width: 100%; border: 0; border-radius: 6px; padding: 8px 10px; background: var(--bg-hover); color: var(--text-main); cursor: pointer; text-align: left; font-size: 13px; }
-	.update-dialog { width: min(460px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow: auto; border: 1px solid var(--border-color); border-radius: 12px; padding: 20px; background: var(--bg-canvas); color: var(--text-main); }
+	.update-dialog { position: fixed; inset: 0; margin: auto; width: min(460px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; border: 1px solid var(--border-color); border-radius: 12px; padding: 20px; background: var(--bg-canvas); color: var(--text-main); }
 	.update-dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
+	.client-update-notice { position: fixed; z-index: 300; top: calc(12px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-canvas); color: var(--text-main); box-shadow: 0 4px 20px rgb(0 0 0 / 16%); font-size: 13px; }
+	.client-update-notice button { flex-shrink: 0; cursor: pointer; color: var(--text-main); font-weight: 600; }
+	.update-details details { margin-top: 8px; }
+	.update-details summary { cursor: pointer; color: var(--text-main); }
 	.update-details { color: var(--text-muted); font-size: 13px; line-height: 1.6; padding: 4px 10px; }
 	.update-details a { color: var(--text-main); }
 	.update-details p { margin: 8px 0 4px; }
