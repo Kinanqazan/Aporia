@@ -10,18 +10,6 @@
 
 ---
 
-## 💡 What is Aporia?
-
-**Aporia** is a minimalist, debloated Notion alternative designed for personal knowledge management.
-
-Built for speed, clarity, and simplicity, Aporia combines modern block-based editing with a **clean, lightweight, and distraction-free interface**. It strips away unnecessary feature bloat so you can focus entirely on thinking, writing, and organizing your thoughts.
-
-* ⚡ **Lightning-Fast & Responsive:** Powered by Svelte 5 and TipTap for instant page loads and fluid, effortless editing.
-* 🎯 **Clean & Distraction-Free:** A sleek, uncluttered UI focused purely on your content, tasks, and ideas.
-* 🔒 **Self-Hosted & Private:** Run Aporia on a server you control. Its SQLite database stays with your instance, which you can access from a browser or the Android app.
-
----
-
 <!-- APP SHOWCASE -->
 <div align="center">
   <br />
@@ -43,18 +31,16 @@ Try Aporia directly in your browser: **[aporia-notes.vercel.app](https://aporia-
 
 ## ✨ Features
 
-- ✍️ **Block-Based Editor:** Rich-text editing powered by TipTap with support for headings, code blocks, task lists, tables, callouts, and inline styling.
-- ⚡ **Instant Full-Text Search:** Powered by SQLite FTS5 for lightning-fast search across all titles and page contents.
-- 🔒 **Self-Hosted:** Aporia runs on a server you control. Your browser and Android app connect to that instance, where your workspace data is stored.
-- 📥 **Notion Import & Data Backup:** Easily export/import your workspace and import from Notion.
-- 🎨 **Svelte 5 & Runes:** Built on Svelte 5 for top-tier performance and fine-grained reactivity.
-- 🐳 **Production Ready:** Ships with a multi-stage Dockerfile and Docker Compose configurations.
+- ✍️ **Block-Based Editor:** Headings, code blocks, task lists, tables, callouts, and inline styling.
+- 🔎 **Search:** Full-text search across page titles and content.
+- 🔒 **Self-Hosted:** Your workspace stays on your server, accessible from a browser or Android app.
+- 📥 **Import & Backup:** Import from Notion and back up or export your workspace.
 
-For personal AI assistant access, see [the MCP connection guide](docs/mcp.md). It covers the private bearer key, the Hermes container, and desktop Codex.
+For AI assistant access, see the [MCP connection guide](docs/mcp.md).
 
 ### Android app
 
-For a better phone experience, install the [Aporia Android APK](https://github.com/Kinanqazan/Aporia/releases/latest/download/Aporia.apk). On first launch, enter the HTTPS address of your self-hosted Aporia server. The APK is a client for your server; it does not include the server or its database. See [the Android guide](android/README.md) for installation, server connection, and build details.
+Install the [Aporia Android APK](https://github.com/Kinanqazan/Aporia/releases/latest/download/Aporia.apk) and enter your server's HTTPS address on first launch. The APK is a client and requires a running Aporia server. See the [Android guide](android/README.md) for details.
 
 ---
 
@@ -147,7 +133,7 @@ Open your HTTPS address and immediately create your username and password. Accou
 
 If you installed Aporia with the Docker Compose file above, run `docker compose pull` and `docker compose up -d` from the same directory. For other installation methods, use the update process provided by your platform or container manager.
 
-Each push to `main` builds and publishes the `:latest` image. Aporia checks that image at startup and approximately every 24 hours; Settings also has a manual check. When the published build differs from the installed one, a notice links to the changes and update instructions. Updates are installed manually. The check contacts GitHub's container registry and sends no workspace content. Images built outside the publishing workflow may not include the build information needed for this check.
+Aporia checks for a new image at startup and about once a day. You can also check manually in Settings. Updates are installed manually; the check contacts GitHub's container registry without sending workspace content. Images built outside the publishing workflow may not support update detection.
 
 ---
 

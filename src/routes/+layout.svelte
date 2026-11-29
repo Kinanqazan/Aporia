@@ -1466,7 +1466,7 @@
 		<div class="notion-import-modal-header update-dialog-header">
 			<h2 id="update-dialog-title" class="update-status" aria-live="polite">
 				{#if !checkingUpdates && updateStatus?.status === 'available'}<span class="update-status-icon"><Bell size={16} aria-hidden="true" /></span>{/if}
-				<span>{checkingUpdates ? 'Checking for updates…' : updateStatus?.status === 'available' ? 'Update available' : updateStatus?.status === 'up-to-date' ? 'Up to date' : updateStatus?.status === 'no-release' ? 'Build information unavailable' : updateStatus?.status === 'error' ? 'Could not check for updates' : 'Checking for updates…'}</span>
+				<span class:status-up-to-date={!checkingUpdates && updateStatus?.status === 'up-to-date'} class:status-available={!checkingUpdates && updateStatus?.status === 'available'}>{checkingUpdates ? 'Checking for updates…' : updateStatus?.status === 'available' ? 'Aporia update available' : updateStatus?.status === 'up-to-date' ? 'Aporia is up to date' : updateStatus?.status === 'no-release' ? 'Build information unavailable' : updateStatus?.status === 'error' ? 'Could not check for updates' : 'Checking for updates…'}</span>
 			</h2>
 			<button type="button" class="notion-import-modal-close" onclick={() => updateDialog?.close()} aria-label="Close update information">×</button>
 		</div>
@@ -2112,6 +2112,10 @@
 	.update-details { color: var(--text-muted); font-size: 14px; line-height: 1.5; }
 	.update-dialog-header { align-items: center; }
 	.update-status { display: flex; align-items: center; gap: 10px; color: var(--text-main); font-weight: 500; }
+	.status-up-to-date { color: #287a4f; }
+	.status-available { color: #75521d; }
+	:global(.dark) .status-up-to-date { color: #8ecda4; }
+	:global(.dark) .status-available { color: #e1bb79; }
 	.update-status-icon { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; flex: 0 0 auto; border-radius: 9px; background: #f5eddc; color: #75521d; }
 	:global(.dark) .update-status-icon { background: #332b1f; color: #e1bb79; }
 	.update-links { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-top: 18px; }
