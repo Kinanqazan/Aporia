@@ -1269,7 +1269,7 @@
 		<!-- Trash & Export -->
 		<div class="sidebar-footer">
 			{#if updateStatus?.status === 'available'}
-				<button type="button" class="update-notice" onclick={openUpdateDialog}><Bell size={16} aria-hidden="true" /><span>Update available</span></button>
+				<button type="button" class="update-notice" onclick={openUpdateDialog}><Bell size={18} aria-hidden="true" /><span>Update available</span></button>
 			{/if}
 			<div class="footer-row">
 				<button type="button" class="sidebar-profile" onclick={() => {
@@ -1462,15 +1462,15 @@
 			<button type="button" class="notion-import-modal-close" onclick={() => updateDialog?.close()} aria-label="Close update information">×</button>
 		</div>
 		<div class="update-details" aria-live="polite">
-			<div>{checkingUpdates ? 'Checking for updates…' : updateStatus?.status === 'available' ? 'Update available' : updateStatus?.status === 'up-to-date' ? 'Up to date' : updateStatus?.status === 'no-release' ? 'Build information unavailable' : updateStatus?.status === 'error' ? 'Could not check for updates' : 'Checking for updates…'}</div>
+			<div class="update-status">
+				{#if !checkingUpdates && updateStatus?.status === 'available'}<span class="update-status-icon"><Bell size={16} aria-hidden="true" /></span>{/if}
+				<span>{checkingUpdates ? 'Checking for updates…' : updateStatus?.status === 'available' ? 'Update available' : updateStatus?.status === 'up-to-date' ? 'Up to date' : updateStatus?.status === 'no-release' ? 'Build information unavailable' : updateStatus?.status === 'error' ? 'Could not check for updates' : 'Checking for updates…'}</span>
+			</div>
 			{#if !checkingUpdates && updateStatus?.status === 'available'}
-				<a href={updateStatus.releaseUrl ?? 'https://github.com/kinanqazan/aporia/commits/main'} target="_blank" rel="noopener noreferrer">View changes</a>
-				<details>
-					<summary>How to update</summary>
-					<p>Update Aporia using the tool you used to install it. For Docker Compose, run these commands on your server in the Compose directory:</p>
-					<pre>docker compose pull<br />docker compose up -d</pre>
-					<p>For other setups, follow your platform's update instructions.</p>
-				</details>
+				<div class="update-links">
+					<a href={updateStatus.releaseUrl ?? 'https://github.com/kinanqazan/aporia/commits/main'} target="_blank" rel="noopener noreferrer">View changes</a>
+					<a href="https://github.com/kinanqazan/aporia#updating-aporia" target="_blank" rel="noopener noreferrer">How to update</a>
+				</div>
 			{/if}
 		</div>
 		{#if updateStatus?.status === 'error' && !checkingUpdates}
@@ -2093,20 +2093,23 @@
 </script>
 
 <style>
-	.update-notice { display: flex; align-items: center; gap: 9px; width: 100%; border: 0; border-radius: 7px; padding: 9px 10px; background: color-mix(in srgb, var(--accent-color) 14%, var(--sidebar-surface)); color: var(--accent-color); cursor: pointer; text-align: left; font-size: 13px; font-weight: 600; }
-	.update-notice:hover { background: color-mix(in srgb, var(--accent-color) 22%, var(--sidebar-surface)); }
-	.update-notice:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
+	.update-notice { display: flex; align-items: center; gap: 11px; width: 100%; border: 0; border-radius: 7px; padding: 9px 8px 9px 5px; background: #f5eddc; color: #75521d; cursor: pointer; text-align: left; font-size: 15px; font-weight: 600; }
+	.update-notice:hover { background: #ede0c7; }
+	.update-notice:focus-visible { outline: 2px solid #a17835; outline-offset: 2px; }
+	:global(.dark) .update-notice { background: #332b1f; color: #e1bb79; }
+	:global(.dark) .update-notice:hover { background: #423522; }
 	.update-notice :global(svg) { flex: 0 0 auto; }
-	.update-dialog { position: fixed; inset: 0; margin: auto; width: min(460px, calc(100vw - 32px)); height: fit-content; max-height: calc(100dvh - 32px); overflow: auto; border: 1px solid var(--border-color); border-radius: 12px; padding: 20px; background: var(--bg-canvas); color: var(--text-main); }
+	.update-dialog { position: fixed; inset: 0; margin: auto; width: min(320px, calc(100vw - 32px)); height: fit-content; max-height: calc(100dvh - 32px); overflow: auto; border: 1px solid var(--border-color); border-radius: 12px; padding: 20px; background: var(--bg-canvas); color: var(--text-main); }
 	.update-dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
 	.client-update-notice { position: fixed; z-index: 300; top: calc(12px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-canvas); color: var(--text-main); box-shadow: 0 4px 20px rgb(0 0 0 / 16%); font-size: 13px; }
 	.client-update-notice button { flex-shrink: 0; cursor: pointer; color: var(--text-main); font-weight: 600; }
-	.update-details details { margin-top: 8px; }
-	.update-details summary { cursor: pointer; color: var(--text-main); }
-	.update-details { color: var(--text-muted); font-size: 13px; line-height: 1.6; padding: 4px 10px; }
-	.update-details a { color: var(--text-main); }
-	.update-details p { margin: 8px 0 4px; }
-	.update-details pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 6px; }
+	.update-details { color: var(--text-muted); font-size: 14px; line-height: 1.5; margin-top: 12px; }
+	.update-status { display: flex; align-items: center; gap: 10px; color: var(--text-main); font-weight: 500; }
+	.update-status-icon { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; flex: 0 0 auto; border-radius: 9px; background: #f5eddc; color: #75521d; }
+	:global(.dark) .update-status-icon { background: #332b1f; color: #e1bb79; }
+	.update-links { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-top: 18px; }
+	.update-details a { color: var(--text-main); text-decoration-color: var(--text-muted); text-underline-offset: 3px; }
+	.update-details a:hover { text-decoration-color: currentColor; }
 	.theme-icon { display: inline-flex; }
 	.theme-icon-dark-mode { display: none; }
 	:global(html.dark) .theme-icon-light-mode { display: none; }

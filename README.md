@@ -143,9 +143,11 @@ sudo systemctl reload caddy
 
 Open your HTTPS address and immediately create your username and password. Account setup closes after the first account is created. Enter the same HTTPS address in the Android app.
 
-To update Aporia later, run `docker compose pull` and `docker compose up -d` from the same directory.
+### Updating Aporia
 
-Each push to `main` builds and publishes the `:latest` image. Aporia checks that image at startup and approximately every 24 hours; Settings also has a manual check. When the published build differs from the installed one, a notice links to the changes and shows the Compose commands. Updates are installed manually. The check contacts GitHub's container registry and sends no workspace content. Images built outside the publishing workflow may not include the build information needed for this check.
+If you installed Aporia with the Docker Compose file above, run `docker compose pull` and `docker compose up -d` from the same directory. For other installation methods, use the update process provided by your platform or container manager.
+
+Each push to `main` builds and publishes the `:latest` image. Aporia checks that image at startup and approximately every 24 hours; Settings also has a manual check. When the published build differs from the installed one, a notice links to the changes and update instructions. Updates are installed manually. The check contacts GitHub's container registry and sends no workspace content. Images built outside the publishing workflow may not include the build information needed for this check.
 
 ---
 

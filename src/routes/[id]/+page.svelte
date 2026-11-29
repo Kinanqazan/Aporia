@@ -3397,7 +3397,7 @@
 							<span>Quote Block</span>
 						</button>
 						<button class="menu-item-action" class:search-match={isFirstBlockTypeSearchMatch('poetry')} hidden={!isBlockTypeSearchMatch('poetry')} onclick={() => convertActiveBlockTo('poetry')}>
-							<Type size={13} class="menu-icon" />
+							<Feather size={13} class="menu-icon" />
 							<span>Poetry</span>
 						</button>
 						<button class="menu-item-action" class:search-match={isFirstBlockTypeSearchMatch('codeBlock')} hidden={!isBlockTypeSearchMatch('codeBlock')} onclick={() => convertActiveBlockTo('codeBlock')}>

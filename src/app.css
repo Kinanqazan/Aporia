@@ -1494,6 +1494,14 @@ textarea {
 	margin-top: 0.25em;
 }
 
+.ProseMirror [data-type='detailsContent']:has(> [data-type='poetry']:first-child:not(:has(> p.arabic-text-block))) {
+	padding-top: 0.55em;
+}
+
+.ProseMirror [data-type='detailsContent'] > [data-type='poetry']:first-child:not(:has(> p.arabic-text-block)) {
+	margin-top: 0;
+}
+
 /* Keep a quote's rule close to the heading, while its text aligns with the
    other indented toggle content. */
 .ProseMirror [data-type='detailsContent']>blockquote {
@@ -1534,6 +1542,11 @@ textarea {
 	font-family: 'Amiri Arabic', var(--font-sans);
 	line-height: 1.9;
 	overflow-wrap: anywhere;
+}
+
+.ProseMirror [data-type='poetry']:not(:has(> p.arabic-text-block)) {
+	font-family: Georgia, 'Times New Roman', serif;
+	line-height: 1.65;
 }
 
 .ProseMirror [data-type='poetry'] > p {
