@@ -1578,11 +1578,11 @@
 				<div class="settings-section">
 					<span class="settings-section-title">Server updates</span>
 					<div class="update-details" aria-live="polite">
-						<div>Current version: {updateStatus?.currentVersion ?? '—'}</div>
-						<div>{updateStatus?.status === 'available' ? `Version ${updateStatus.latestVersion} is available` : updateStatus?.status === 'up-to-date' ? 'Up to date' : updateStatus?.status === 'no-release' ? 'No server releases published yet' : updateStatus?.status === 'error' ? 'Could not check for updates' : 'Checking for updates…'}</div>
+						<div>Current build: {updateStatus?.currentVersion ?? '—'}</div>
+						<div>{updateStatus?.status === 'available' ? 'Update available' : updateStatus?.status === 'up-to-date' ? 'Up to date' : updateStatus?.status === 'no-release' ? 'Build information unavailable' : updateStatus?.status === 'error' ? 'Could not check for updates' : 'Checking for updates…'}</div>
 						{#if updateStatus?.checkedAt}<div>Last checked: {new Date(updateStatus.checkedAt).toLocaleString()}</div>{/if}
 						{#if updateStatus?.status === 'available'}
-							<a href={updateStatus.releaseUrl ?? 'https://github.com/kinanqazan/aporia/releases'} target="_blank" rel="noopener noreferrer">View release notes</a>
+							<a href={updateStatus.releaseUrl ?? 'https://github.com/kinanqazan/aporia/commits/main'} target="_blank" rel="noopener noreferrer">View changes</a>
 							<p>To update with Docker Compose, run these commands on your server in your Compose directory:</p>
 							<pre>docker compose pull<br />docker compose up -d</pre>
 						{/if}

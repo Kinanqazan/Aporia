@@ -6,6 +6,10 @@ on:
     tags: ['v*']
   workflow_dispatch:
 
+concurrency:
+  group: docker-publish
+  cancel-in-progress: false
+
 jobs:
   publish:
     uses: docker/github-builder/.github/workflows/build.yml@v1
@@ -20,6 +24,8 @@ jobs:
       cache-scope: aporia
       cache-mode: max
       sign: 'false'
+      build-args: |
+        APORIA_BUILD_REVISION=${{ github.sha }}
       meta-images: ghcr.io/${{ github.repository }}
       set-meta-labels: true
       meta-tags: |
