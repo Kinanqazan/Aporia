@@ -1458,7 +1458,7 @@
 		if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) event.currentTarget.close();
 	}}>
 		<div class="notion-import-modal-header">
-			<h2 id="update-dialog-title">Server updates</h2>
+			<h2 id="update-dialog-title">Aporia update</h2>
 			<button type="button" class="notion-import-modal-close" onclick={() => updateDialog?.close()} aria-label="Close update information">×</button>
 		</div>
 		<div class="update-details" aria-live="polite">
@@ -2097,7 +2097,7 @@
 	.update-notice:hover { background: color-mix(in srgb, var(--accent-color) 22%, var(--sidebar-surface)); }
 	.update-notice:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
 	.update-notice :global(svg) { flex: 0 0 auto; }
-	.update-dialog { position: fixed; inset: 0; margin: auto; width: min(460px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; border: 1px solid var(--border-color); border-radius: 12px; padding: 20px; background: var(--bg-canvas); color: var(--text-main); }
+	.update-dialog { position: fixed; inset: 0; margin: auto; width: min(460px, calc(100vw - 32px)); height: fit-content; max-height: calc(100dvh - 32px); overflow: auto; border: 1px solid var(--border-color); border-radius: 12px; padding: 20px; background: var(--bg-canvas); color: var(--text-main); }
 	.update-dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
 	.client-update-notice { position: fixed; z-index: 300; top: calc(12px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-canvas); color: var(--text-main); box-shadow: 0 4px 20px rgb(0 0 0 / 16%); font-size: 13px; }
 	.client-update-notice button { flex-shrink: 0; cursor: pointer; color: var(--text-main); font-weight: 600; }
