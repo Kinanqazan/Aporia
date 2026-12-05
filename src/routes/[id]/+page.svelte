@@ -2188,7 +2188,7 @@
 		const anchor = block.matches('[data-type="details"]')
 			? block.querySelector<HTMLElement>('summary')
 			: block.matches('.task-list-wrapper')
-				? block.querySelector<HTMLElement>('.task-list-header')
+				? block.querySelector<HTMLElement>('.task-list-header:not(.is-hidden)')
 				: null;
 		const directionBlock = anchor ?? (block.matches('p, h1, h2, h3, h4, h5, h6')
 			? block
@@ -2198,7 +2198,10 @@
 		const horizontalRect = block.matches('[data-type="poetry"]') && block.parentElement
 			? block.parentElement.getBoundingClientRect()
 			: rect;
-		return { rect, onRight, left: onRight ? horizontalRect.right + 8 : horizontalRect.left - 28 };
+		// Checklist items have their own handles immediately to the left of the
+		// list. Keep the whole-list handle in a separate, reachable gutter.
+		const listHandleOffset = block.matches('.task-list-wrapper') ? 24 : 0;
+		return { rect, onRight, left: onRight ? horizontalRect.right + 8 : horizontalRect.left - 28 - listHandleOffset };
 	}
 
 	function handleMouseMove(e: MouseEvent) {
@@ -2347,13 +2350,22 @@
 
 		if (block && block instanceof HTMLElement) {
 			cancelGutterHide();
+			const sameBlock = activeBlockNode === block;
 			if (activeBlockNode !== block) {
 				const found = findActiveBlock(editor.state.doc, editor.view, block);
 				activeBlockPosition = found ? { pos: found.pos, type: found.node.type.name } : null;
 			}
 			activeBlockNode = block;
 			const { rect, onRight, left } = getBlockGutterAnchor(block);
-			gutterTop = rect.top - editorRect.top + (rect.height / 2) - 12;
+			const taskItem = block.matches('.task-list-wrapper')
+				? target.closest<HTMLElement>('li[data-type="taskItem"]')
+				: null;
+			if (taskItem && block.contains(taskItem)) {
+				const itemRect = taskItem.getBoundingClientRect();
+				gutterTop = itemRect.top - editorRect.top + Math.min(itemRect.height, 24) / 2 - 12;
+			} else if (!sameBlock || !block.matches('.task-list-wrapper')) {
+				gutterTop = rect.top - editorRect.top + (rect.height / 2) - 12;
+			}
 			gutterLeft = left - editorRect.left;
 			gutterOnRight = onRight;
 			isGutterVisible = true;

@@ -1630,6 +1630,10 @@ textarea {
 	font-size: 0.9em;
 }
 
+.ProseMirror :not(pre) > code {
+	overflow-wrap: anywhere;
+}
+
 :root.dark .ProseMirror code {
 	background-color: var(--hover-sidebar);
 }
@@ -1698,7 +1702,12 @@ textarea {
 	width: 100%;
 	max-width: 100%;
 	overflow-x: auto;
+	scrollbar-width: none;
 	margin: 16px 0;
+}
+
+.ProseMirror .tableWrapper::-webkit-scrollbar {
+	display: none;
 }
 
 .ProseMirror table {
@@ -1791,6 +1800,11 @@ textarea {
 
 .ProseMirror ul[data-type="taskList"] li > div > p {
 	margin: 0;
+}
+
+.ProseMirror ul[data-type="taskList"] li > div {
+	min-width: 0;
+	overflow-wrap: anywhere;
 }
 
 .task-item-drag-handle {
