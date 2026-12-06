@@ -57,10 +57,6 @@
 	import { findActiveBlock } from '$lib/editor/active-block';
 	import { startUploadActivity, type UploadActivity } from '$lib/editor/upload-activity';
 	import { createLinkPasteHandlers } from '$lib/editor/link-paste';
-	import {
-		synchronizeDetailsElement,
-		synchronizeDetailsNodeView
-	} from '$lib/editor/details-open-state.js';
 
 	let { data } = $props();
 	
@@ -655,28 +651,17 @@
 
 				const toggle = document.createElement('button');
 				toggle.type = 'button';
+				toggle.contentEditable = 'false';
 				const content = document.createElement('div');
 				dom.append(toggle, content);
 
 				let currentNode = node;
-				let openStateSyncTimeout: ReturnType<typeof setTimeout> | null = null;
 				const renderToggleButton = (isOpen: boolean) => {
+					dom.classList.toggle('is-open', isOpen);
 					this.options.renderToggleButton({ element: toggle, isOpen, node: currentNode });
 					toggle.setAttribute('aria-expanded', String(isOpen));
 				};
-				const syncOpenState = (isOpen: boolean) => {
-					synchronizeDetailsNodeView(dom, isOpen);
-					renderToggleButton(isOpen);
-				};
-				const scheduleOpenStateSync = () => {
-					if (openStateSyncTimeout !== null) clearTimeout(openStateSyncTimeout);
-					openStateSyncTimeout = setTimeout(() => {
-						openStateSyncTimeout = null;
-						syncOpenState(Boolean(currentNode.attrs.open));
-					}, 0);
-				};
 				const toggleOpenState = () => {
-					const isOpen = !dom.classList.contains('is-open');
 					if (!isLockRequestInFlight && typeof getPos === 'function') {
 						const position = getPos();
 						if (typeof position !== 'number') return;
@@ -684,7 +669,7 @@
 						if (current?.type !== this.type) return;
 						const transaction = editor.state.tr.setNodeMarkup(position, undefined, {
 							...current.attrs,
-							open: isOpen
+							open: !current.attrs.open
 						});
 						editor.view.dispatch(transaction);
 						if (isLocked) triggerAutosave(JSON.stringify(editor.getJSON()), { allowWhenLocked: true });
@@ -703,7 +688,6 @@
 
 				dom.setAttribute('data-heading-level', String(node.attrs.level));
 				renderToggleButton(Boolean(node.attrs.open));
-				scheduleOpenStateSync();
 				content.addEventListener('click', handleLockedSummaryClick);
 				toggle.addEventListener('mousedown', (event) => event.preventDefault());
 				toggle.addEventListener('click', (event) => {
@@ -714,6 +698,7 @@
 				return {
 					dom,
 					contentDOM: content,
+					stopEvent: (event) => event.target instanceof Node && toggle.contains(event.target),
 					ignoreMutation(mutation) {
 						if (mutation.type === 'selection') return false;
 						const target = mutation.target;
@@ -723,16 +708,11 @@
 						if (updatedNode.type !== this.type) return false;
 						currentNode = updatedNode;
 						dom.setAttribute('data-heading-level', String(updatedNode.attrs.level));
-						if (updatedNode.attrs.open !== undefined) {
-							syncOpenState(Boolean(updatedNode.attrs.open));
-						} else {
-							renderToggleButton(dom.classList.contains('is-open'));
-						}
+						renderToggleButton(Boolean(updatedNode.attrs.open));
 						return true;
 					},
 					destroy: () => {
 						content.removeEventListener('click', handleLockedSummaryClick);
-						if (openStateSyncTimeout !== null) clearTimeout(openStateSyncTimeout);
 					}
 				};
 			};
@@ -1717,7 +1697,7 @@
 				DetailsClipboard,
 				ArabicTextDirection,
 				DetailsSummary,
-				DetailsContent,
+				DetailsContent.extend({ addNodeView: () => null }),
 				ColumnLayout,
 				Column,
 				DatabaseBlock,

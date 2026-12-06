@@ -92,16 +92,6 @@ function deleteSelectedTaskItems(editor: any): boolean {
 
 export const TASK_INTERACTION_META = 'aporia-task-interaction';
 
-let activeDraggedTask: { editor: any; pos: number } | null = null;
-
-function clearAllTaskDropIndicators() {
-	if (typeof document !== 'undefined') {
-		document.querySelectorAll('.task-item-drop-above, .task-item-drop-below, .task-item-dragging').forEach((el) => {
-			el.classList.remove('task-item-drop-above', 'task-item-drop-below', 'task-item-dragging');
-		});
-	}
-}
-
 function parentTaskListPos(doc: ProseMirrorNode, itemPos: number): number | null {
 	try {
 		const $item = doc.resolve(itemPos);
@@ -364,7 +354,6 @@ export const EnhancedTaskItem = TaskItem.extend({
 			const dragHandle = document.createElement('span');
 			dragHandle.className = 'task-item-drag-handle';
 			dragHandle.contentEditable = 'false';
-			dragHandle.draggable = true;
 			dragHandle.title = 'Drag to reorder item';
 			dragHandle.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><circle cx="9" cy="6" r="1.8"/><circle cx="15" cy="6" r="1.8"/><circle cx="9" cy="12" r="1.8"/><circle cx="15" cy="12" r="1.8"/><circle cx="9" cy="18" r="1.8"/><circle cx="15" cy="18" r="1.8"/></svg>`;
 
@@ -434,172 +423,69 @@ export const EnhancedTaskItem = TaskItem.extend({
 
 			checkbox.addEventListener('change', toggleCheck);
 
-			// Attach Drag & Drop event listeners to dragHandle & dom (HTML5 Mouse Drag)
-			dragHandle.addEventListener('dragstart', (e: DragEvent) => {
-				if (!editor || !editor.isEditable) {
-					e.preventDefault();
-					return;
-				}
-				if (typeof getPos !== 'function') return;
-				const pos = getPos();
-				if (typeof pos !== 'number') return;
+			let drag: { id: number; x: number; y: number; moved: boolean } | null = null;
+			let indicator: { row: HTMLElement; after: boolean } | null = null;
 
-				clearAllTaskDropIndicators();
-				activeDraggedTask = { editor, pos };
+			function showDropTarget(target: typeof indicator) {
+				if (indicator?.row === target?.row && indicator?.after === target?.after) return;
+				indicator?.row.classList.remove('task-item-drop-above', 'task-item-drop-below');
+				indicator = target;
+				if (target) target.row.classList.add(target.after ? 'task-item-drop-below' : 'task-item-drop-above');
+			}
+
+			function getDropTarget(event: PointerEvent) {
+				const sourcePos = getPos();
+				const hit = dom.ownerDocument.elementFromPoint(event.clientX, event.clientY);
+				if (!editor.isEditable || typeof sourcePos !== 'number' || !hit || !editor.view.dom.contains(hit)) return null;
+
+				// The space between rows belongs to the list, not either row.
+				let row = hit.closest<HTMLElement>('li[data-type="taskItem"]');
+				if (hit.matches('ul[data-type="taskList"]')) {
+					const rows = Array.from(hit.querySelectorAll<HTMLElement>(':scope > li[data-type="taskItem"]'))
+						.filter((item) => item.getClientRects().length > 0);
+					row = rows.find((item) => event.clientY <= item.getBoundingClientRect().bottom) ?? rows.at(-1) ?? null;
+				}
+				if (!row || row === dom) return null;
+
+				const targetPos = editor.view.posAtDOM(row, 0) - 1;
+				if (!canMoveTaskItem(editor.state.doc, sourcePos, targetPos)) return null;
+				const rect = row.getBoundingClientRect();
+				return { row, sourcePos, targetPos, after: event.clientY >= rect.top + rect.height / 2 };
+			}
+
+			function clearDrag() {
+				drag = null;
+				dom.classList.remove('task-item-dragging');
+				showDropTarget(null);
+			}
+
+			dragHandle.addEventListener('pointerdown', (event) => {
+				if (!editor.isEditable || event.button !== 0 || !event.isPrimary || drag) return;
+				event.preventDefault();
+				dragHandle.setPointerCapture(event.pointerId);
+				drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+			});
+
+			dragHandle.addEventListener('pointermove', (event) => {
+				if (drag?.id !== event.pointerId) return;
+				if (!drag.moved && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 4) return;
+				drag.moved = true;
 				dom.classList.add('task-item-dragging');
-				if (e.dataTransfer) {
-					e.dataTransfer.effectAllowed = 'move';
-					e.dataTransfer.setData('text/plain', '');
-				}
-				e.stopPropagation();
+				showDropTarget(getDropTarget(event));
 			});
 
-			dragHandle.addEventListener('dragend', (e: DragEvent) => {
-				activeDraggedTask = null;
-				clearAllTaskDropIndicators();
-				e.stopPropagation();
+			dragHandle.addEventListener('pointerup', (event) => {
+				if (drag?.id !== event.pointerId) return;
+				const target = drag.moved ? getDropTarget(event) : null;
+				clearDrag();
+				if (target) moveTaskItem(editor, target.sourcePos, target.targetPos, target.after);
 			});
 
-			// Touch Drag & Drop support for mobile phone mode & touch screens
-			let touchStartPos: number | null = null;
-
-			dragHandle.addEventListener('touchstart', (e: TouchEvent) => {
-				if (!editor || !editor.isEditable) return;
-				if (typeof getPos !== 'function') return;
-				const pos = getPos();
-				if (typeof pos !== 'number') return;
-
-				touchStartPos = pos;
-				clearAllTaskDropIndicators();
-				dom.classList.add('task-item-dragging');
-
-				const onTouchMove = (moveEv: TouchEvent) => {
-					if (touchStartPos === null) return;
-					const touch = moveEv.touches[0];
-					if (!touch) return;
-
-					if (moveEv.cancelable) {
-						moveEv.preventDefault();
-					}
-
-					const targetElement = document.elementFromPoint(touch.clientX, touch.clientY);
-					if (!targetElement) return;
-
-					const targetLi = targetElement.closest('li[data-type="taskItem"]') as HTMLElement | null;
-					clearAllTaskDropIndicators();
-					dom.classList.add('task-item-dragging');
-
-					if (targetLi && targetLi !== dom) {
-						const targetPos = editor.view.posAtDOM(targetLi, 0) - 1;
-						if (!canMoveTaskItem(editor.state.doc, touchStartPos, targetPos)) return;
-						const rect = targetLi.getBoundingClientRect();
-						const isTopHalf = touch.clientY < rect.top + rect.height / 2;
-						if (isTopHalf) {
-							targetLi.classList.add('task-item-drop-above');
-						} else {
-							targetLi.classList.add('task-item-drop-below');
-						}
-					}
-				};
-
-				const onTouchEnd = (endEv: TouchEvent) => {
-					window.removeEventListener('touchmove', onTouchMove);
-					window.removeEventListener('touchend', onTouchEnd);
-					window.removeEventListener('touchcancel', onTouchEnd);
-
-					const sourcePos = touchStartPos;
-					touchStartPos = null;
-
-					const touch = endEv.changedTouches[0];
-					if (endEv.type === 'touchcancel' || !touch || sourcePos === null || !editor || !editor.isEditable) {
-						clearAllTaskDropIndicators();
-						return;
-					}
-
-					const targetElement = document.elementFromPoint(touch.clientX, touch.clientY);
-					const targetLi = targetElement ? (targetElement.closest('li[data-type="taskItem"]') as HTMLElement | null) : null;
-
-					if (!targetLi) {
-						clearAllTaskDropIndicators();
-						return;
-					}
-
-					try {
-						const targetPos = editor.view.posAtDOM(targetLi, 0) - 1;
-						if (typeof targetPos !== 'number' || targetPos === sourcePos) {
-							clearAllTaskDropIndicators();
-							return;
-						}
-
-						const rect = targetLi.getBoundingClientRect();
-						const isTopHalf = touch.clientY < rect.top + rect.height / 2;
-						moveTaskItem(editor, sourcePos, targetPos, !isTopHalf);
-					} catch (err) {
-						console.error('Error during touch drop:', err);
-					} finally {
-						clearAllTaskDropIndicators();
-						requestAnimationFrame(clearAllTaskDropIndicators);
-					}
-				};
-
-				window.addEventListener('touchmove', onTouchMove, { passive: false });
-				window.addEventListener('touchend', onTouchEnd, { passive: false });
-				window.addEventListener('touchcancel', onTouchEnd, { passive: false });
-			}, { passive: true });
-
-			dom.addEventListener('dragover', (e: DragEvent) => {
-				if (!activeDraggedTask || activeDraggedTask.editor !== editor || !editor.isEditable) return;
-				if (typeof getPos !== 'function') return;
-				const pos = getPos();
-				if (
-					typeof pos !== 'number' ||
-					pos === activeDraggedTask.pos ||
-					!canMoveTaskItem(editor.state.doc, activeDraggedTask.pos, pos)
-				) return;
-
-				e.preventDefault();
-				if (e.dataTransfer) {
-					e.dataTransfer.dropEffect = 'move';
-				}
-
-				const rect = dom.getBoundingClientRect();
-				const isTopHalf = e.clientY < rect.top + rect.height / 2;
-				if (isTopHalf) {
-					dom.classList.add('task-item-drop-above');
-					dom.classList.remove('task-item-drop-below');
-				} else {
-					dom.classList.add('task-item-drop-below');
-					dom.classList.remove('task-item-drop-above');
-				}
-				e.stopPropagation();
-			});
-
-			dom.addEventListener('dragleave', (e: DragEvent) => {
-				const related = e.relatedTarget as Node | null;
-				if (!related || !dom.contains(related)) {
-					dom.classList.remove('task-item-drop-above', 'task-item-drop-below');
-				}
-			});
-
-			dom.addEventListener('drop', (e: DragEvent) => {
-				const draggedTask = activeDraggedTask;
-				activeDraggedTask = null;
-				clearAllTaskDropIndicators();
-
-				if (!draggedTask || draggedTask.editor !== editor || !editor.isEditable) return;
-				if (typeof getPos !== 'function') return;
-				const targetPos = getPos();
-				if (typeof targetPos !== 'number') return;
-
-				if (draggedTask.pos === targetPos) return;
-				e.preventDefault();
-				e.stopPropagation();
-
-				const rect = dom.getBoundingClientRect();
-				const isTopHalf = e.clientY < rect.top + rect.height / 2;
-				moveTaskItem(editor, draggedTask.pos, targetPos, !isTopHalf);
-				requestAnimationFrame(clearAllTaskDropIndicators);
-			});
+			function cancelDrag(event: PointerEvent) {
+				if (drag?.id === event.pointerId) clearDrag();
+			}
+			dragHandle.addEventListener('lostpointercapture', cancelDrag);
+			dragHandle.addEventListener('pointercancel', cancelDrag);
 
 			dom.appendChild(dragHandle);
 			label.appendChild(checkbox);
@@ -611,6 +497,7 @@ export const EnhancedTaskItem = TaskItem.extend({
 			return {
 				dom,
 				contentDOM,
+				destroy: clearDrag,
 				stopEvent(event: Event) {
 					const target = event.target as HTMLElement | null;
 					return !!target?.closest('.task-item-drag-handle, label, input[type="checkbox"]');
@@ -625,7 +512,6 @@ export const EnhancedTaskItem = TaskItem.extend({
 					currentNode = updatedNode;
 					dom.setAttribute('data-checked', updatedNode.attrs.checked ? 'true' : 'false');
 					checkbox.checked = !!updatedNode.attrs.checked;
-					clearAllTaskDropIndicators();
 					return true;
 				}
 			};

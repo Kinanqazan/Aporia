@@ -1388,7 +1388,6 @@ textarea {
 	border-radius: 3px;
 	background: transparent;
 	cursor: pointer;
-	transition: transform var(--transition-speed);
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -1401,6 +1400,7 @@ textarea {
 	height: 16px;
 	background-color: var(--text-muted);
 	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 16'%3E%3Cpath d='M2 2 L10 8 L2 14 Z' fill='white' stroke='white' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+	transition: transform var(--transition-speed);
 }
 
 .mobile .ProseMirror [data-type='details']>button::before {
@@ -1408,8 +1408,12 @@ textarea {
 	height: 18px;
 }
 
-.ProseMirror [data-type='details'].is-open>button {
+.ProseMirror [data-type='details'].is-open>button::before {
 	transform: rotate(90deg);
+}
+
+.ProseMirror [data-type='details']:not(.is-open) > div > [data-type='detailsContent'] {
+	display: none;
 }
 
 .ProseMirror [data-type='details'].drag-drop-inside {
@@ -1430,10 +1434,13 @@ textarea {
 .ProseMirror [data-type='details']:has(> div > summary.arabic-text-block)>button {
 	left: auto;
 	right: -2px;
+}
+
+.ProseMirror [data-type='details']:has(> div > summary.arabic-text-block)>button::before {
 	transform: rotate(180deg);
 }
 
-.ProseMirror [data-type='details'].is-open:has(> div > summary.arabic-text-block)>button {
+.ProseMirror [data-type='details'].is-open:has(> div > summary.arabic-text-block)>button::before {
 	transform: rotate(90deg);
 }
 
@@ -1818,7 +1825,6 @@ textarea {
 	color: var(--text-muted);
 	user-select: none;
 	touch-action: none;
-	-webkit-user-drag: element;
 	flex-shrink: 0;
 	width: 24px;
 	height: 18px;
