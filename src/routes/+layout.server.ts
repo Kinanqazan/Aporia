@@ -1,5 +1,5 @@
 import type { LayoutServerLoad } from './$types';
-import { getActivePages, getTrashPages } from '$lib/server/pages';
+import { getSidebarPages } from '$lib/server/pages';
 import { sqlite } from '$lib/server/database';
 import { parseExpandedSidebarState } from '$lib/sidebar-state.js';
 import { pageVersion } from '$lib/server/mcp/versions';
@@ -8,8 +8,8 @@ import { normalizeIconColor } from '$lib/icon-colors';
 import { env } from '$env/dynamic/private';
 
 export const load: LayoutServerLoad = async ({ cookies }) => {
-	const activePages = await getActivePages();
-	const trashPages = await getTrashPages();
+	const activePages = await getSidebarPages(false);
+	const trashPages = await getSidebarPages(true);
 	const sidebarWidthStr = cookies.get('sidebar-width');
 	const sidebarWidth = sidebarWidthStr ? parseInt(sidebarWidthStr, 10) : 240;
 	const isDarkMode = cookies.get('theme') === 'dark';

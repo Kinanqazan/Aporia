@@ -36,7 +36,7 @@
 		CheckSquare,
 		Bell
 	} from 'lucide-svelte';
-	import type { PageNode } from '$lib/server/pages';
+	import type { SidebarPage } from '$lib/server/pages';
 	import { parseExpandedSidebarState, serializeExpandedSidebarState } from '$lib/sidebar-state.js';
 	import { sidebarGesture } from '$lib/sidebar-gesture.js';
 	import { createSearchController } from '$lib/search-controller.js';
@@ -1888,7 +1888,7 @@
 
 
 <!-- Snippet: Recursive Node rendering -->
-{#snippet renderNode(node: PageNode & { version: string; children?: any[] }, depth: number)}
+{#snippet renderNode(node: SidebarPage & { version: string; children?: any[] }, depth: number)}
 	<div class="page-tree-node">
 		<!-- Page item row container -->
 		<div 

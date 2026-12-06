@@ -36,6 +36,22 @@ export interface PageNode {
 	trashAt: string | null;
 }
 
+export type SidebarPage = Omit<PageNode, 'contentJson' | 'contentText'>;
+
+const sidebarPageColumns = {
+	id: pages.id, parentId: pages.parentId, position: pages.position, title: pages.title,
+	icon: pages.icon, iconColor: pages.iconColor, schemaVersion: pages.schemaVersion,
+	revision: pages.revision, isLocked: pages.isLocked, isFullWidth: pages.isFullWidth,
+	isInTrash: pages.isInTrash, createdAt: pages.createdAt, updatedAt: pages.updatedAt,
+	trashAt: pages.trashAt
+};
+
+export async function getSidebarPages(isInTrash: boolean): Promise<SidebarPage[]> {
+	return await db.select(sidebarPageColumns).from(pages)
+		.where(eq(pages.isInTrash, isInTrash ? 1 : 0))
+		.orderBy(...(isInTrash ? [pages.trashAt] : [pages.parentId, pages.position])) as SidebarPage[];
+}
+
 export interface SearchResult {
 	id: string;
 	title: string;

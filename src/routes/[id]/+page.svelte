@@ -3118,7 +3118,7 @@
 				<CloudLightning size={isMobile ? 22 : 18} />
 			</div>
 		{/if}
-		{#if autosaveController.hasConflict(data.pageRecord.id)}
+		{#if autosaveStatus === 'conflict' && autosaveController.hasConflict(data.pageRecord.id)}
 			<div class="save-conflict" role="alert">
 				<span>This page changed elsewhere. Your draft is still here; copy anything you need before reloading.</span>
 				<button type="button" onclick={reloadSavedPage}>Reload saved page</button>
