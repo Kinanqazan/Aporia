@@ -73,16 +73,16 @@ test('task dragging reorders items within the same list and tags the transaction
 	assert.equal(editor.dispatchedTransaction.getMeta(TASK_INTERACTION_META), true);
 });
 
-test('task dragging is constrained to one task list', () => {
+test('task dragging moves an item between task lists', () => {
 	const editor = editorFor(schema.node('doc', null, [
 		taskList([taskItem('A'), taskItem('B')]),
 		taskList([taskItem('C'), taskItem('D')])
 	]));
-	const before = editor.state.doc.toJSON();
 	const positions = positionsByText(editor.state.doc);
 
-	assert.equal(moveTaskItem(editor, positions.get('A')!, positions.get('C')!, false), false);
-	assert.deepEqual(editor.state.doc.toJSON(), before);
+	assert.equal(moveTaskItem(editor, positions.get('A')!, positions.get('C')!, false), true);
+	assert.deepEqual(editor.state.doc.child(0).textContent, 'B');
+	assert.deepEqual(Array.from({ length: 3 }, (_, index) => editor.state.doc.child(1).child(index).textContent), ['A', 'C', 'D']);
 });
 
 test('task dragging resolves the containing nested task list', () => {
@@ -97,4 +97,19 @@ test('task dragging resolves the containing nested task list', () => {
 		nestedList ? Array.from({ length: nestedList.childCount }, (_, index) => nestedList.child(index).firstChild?.textContent) : [],
 		['C', 'B']
 	);
+});
+
+test('moving the last item removes the empty source list', () => {
+	const editor = editorFor(schema.node('doc', null, [taskList([taskItem('A')]), taskList([taskItem('B')])]));
+	const positions = positionsByText(editor.state.doc);
+	assert.equal(moveTaskItem(editor, positions.get('A')!, positions.get('B')!, true), true);
+	assert.equal(editor.state.doc.childCount, 1);
+	assert.deepEqual(topLevelTaskTexts(editor.state.doc), ['B', 'A']);
+});
+
+test('an item cannot be moved into its own nested list', () => {
+	const editor = editorFor(schema.node('doc', null, [taskList([taskItem('A', [taskItem('B')]), taskItem('C')])]));
+	const positions = positionsByText(editor.state.doc);
+	assert.equal(moveTaskItem(editor, positions.get('A')!, positions.get('B')!, false), false);
+	assert.deepEqual(topLevelTaskTexts(editor.state.doc), ['A', 'C']);
 });

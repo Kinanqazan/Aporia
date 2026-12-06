@@ -49,6 +49,47 @@ function deleteTaskItem(editor: any, taskItemDepth: number): boolean {
 	return true;
 }
 
+// Text selections covering complete sibling rows should delete the rows, rather
+// than leave behind a merged empty checklist item.
+function deleteSelectedTaskItems(editor: any): boolean {
+	const { state, view } = editor;
+	const { selection } = state;
+	if (selection.empty) return false;
+	const { $from, $to } = selection;
+	const itemDepth = (pos: typeof $from) => {
+		for (let depth = pos.depth; depth > 0; depth--) {
+			if (pos.node(depth).type.name === 'taskItem') return depth;
+		}
+		return -1;
+	};
+	const fromDepth = itemDepth($from);
+	const toDepth = itemDepth($to);
+	if (fromDepth < 2 || fromDepth !== toDepth || $from.before(fromDepth - 1) !== $to.before(toDepth - 1)) return false;
+	const first = $from.node(fromDepth);
+	const last = $to.node(toDepth);
+	if ($from.before(fromDepth) === $to.before(toDepth) ||
+		$from.depth !== fromDepth + 1 || $to.depth !== toDepth + 1 ||
+		first.childCount !== 1 || last.childCount !== 1 ||
+		$from.parentOffset !== 0 || $to.parentOffset !== $to.parent.content.size) return false;
+
+	const list = $from.node(fromDepth - 1);
+	if (list.type.name !== 'taskList') return false;
+	const start = $from.before(fromDepth);
+	const end = $to.after(toDepth);
+	const allItems = $from.index(fromDepth - 1) === 0 && $to.index(toDepth - 1) === list.childCount - 1;
+	const tr = state.tr;
+	if (allItems) {
+		const emptyItem = state.schema.nodes.taskItem.createAndFill();
+		if (!emptyItem) return false;
+		tr.replaceWith(start, end, emptyItem);
+	} else {
+		tr.delete(start, end);
+	}
+	tr.setSelection(Selection.near(tr.doc.resolve(Math.min(start + 1, tr.doc.content.size))));
+	view.dispatch(tr);
+	return true;
+}
+
 export const TASK_INTERACTION_META = 'aporia-task-interaction';
 
 let activeDraggedTask: { editor: any; pos: number } | null = null;
@@ -73,9 +114,12 @@ function parentTaskListPos(doc: ProseMirrorNode, itemPos: number): number | null
 	return null;
 }
 
-function taskItemsShareParentList(doc: ProseMirrorNode, sourcePos: number, targetPos: number) {
-	const sourceListPos = parentTaskListPos(doc, sourcePos);
-	return sourceListPos !== null && sourceListPos === parentTaskListPos(doc, targetPos);
+function canMoveTaskItem(doc: ProseMirrorNode, sourcePos: number, targetPos: number) {
+	const source = doc.nodeAt(sourcePos);
+	const target = doc.nodeAt(targetPos);
+	return !!source && !!target && source.type.name === 'taskItem' && target.type.name === 'taskItem' &&
+		sourcePos !== targetPos && !(targetPos > sourcePos && targetPos < sourcePos + source.nodeSize) &&
+		parentTaskListPos(doc, sourcePos) !== null && parentTaskListPos(doc, targetPos) !== null;
 }
 
 type OrderedTaskItem = { attrs?: { checked?: boolean; order?: number | null } };
@@ -116,14 +160,20 @@ export function moveTaskItem(
 		return false;
 	}
 
-	if (!taskItemsShareParentList(state.doc, sourcePos, targetPos)) return false;
+	if (!canMoveTaskItem(state.doc, sourcePos, targetPos)) return false;
 
 	const originalInsertPos = placeAfter ? targetPos + targetNode.nodeSize : targetPos;
-	const tr = state.tr.delete(sourcePos, sourcePos + sourceNode.nodeSize);
+	const sourceListPos = parentTaskListPos(state.doc, sourcePos)!;
+	const sourceList = state.doc.nodeAt(sourceListPos)!;
+	const tr = sourceList.childCount === 1
+		? state.tr.delete(sourceListPos, sourceListPos + sourceList.nodeSize)
+		: state.tr.delete(sourcePos, sourcePos + sourceNode.nodeSize);
 	const insertPos = tr.mapping.map(originalInsertPos);
 	tr.insert(insertPos, sourceNode);
 	const listPos = parentTaskListPos(tr.doc, insertPos);
 	if (listPos !== null) reindexTaskListOrders(tr, listPos);
+	const mappedSourceListPos = tr.mapping.map(sourceListPos);
+	if (sourceList.childCount > 1 && mappedSourceListPos !== listPos) reindexTaskListOrders(tr, mappedSourceListPos);
 	tr.setMeta(TASK_INTERACTION_META, true);
 
 	const selectionPos = Math.min(insertPos + 1, tr.doc.content.size);
@@ -226,7 +276,7 @@ export const EnhancedTaskItem = TaskItem.extend({
 			},
 			Backspace: ({ editor }) => {
 				const { selection } = editor.state;
-				if (!selection.empty) return false;
+				if (!selection.empty) return deleteSelectedTaskItems(editor);
 
 				const { $from } = selection;
 
@@ -263,7 +313,7 @@ export const EnhancedTaskItem = TaskItem.extend({
 			},
 			Delete: ({ editor }) => {
 				const { selection } = editor.state;
-				if (!selection.empty) return false;
+				if (!selection.empty) return deleteSelectedTaskItems(editor);
 
 				const { $from } = selection;
 				let taskItemDepth = -1;
@@ -441,7 +491,7 @@ export const EnhancedTaskItem = TaskItem.extend({
 
 					if (targetLi && targetLi !== dom) {
 						const targetPos = editor.view.posAtDOM(targetLi, 0) - 1;
-						if (!taskItemsShareParentList(editor.state.doc, touchStartPos, targetPos)) return;
+						if (!canMoveTaskItem(editor.state.doc, touchStartPos, targetPos)) return;
 						const rect = targetLi.getBoundingClientRect();
 						const isTopHalf = touch.clientY < rect.top + rect.height / 2;
 						if (isTopHalf) {
@@ -504,7 +554,7 @@ export const EnhancedTaskItem = TaskItem.extend({
 				if (
 					typeof pos !== 'number' ||
 					pos === activeDraggedTask.pos ||
-					!taskItemsShareParentList(editor.state.doc, activeDraggedTask.pos, pos)
+					!canMoveTaskItem(editor.state.doc, activeDraggedTask.pos, pos)
 				) return;
 
 				e.preventDefault();
