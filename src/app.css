@@ -1493,7 +1493,7 @@ textarea {
 
 .ProseMirror [data-type='detailsContent'] {
 	margin-left: 24px;
-	padding-top: 1em;
+	padding-top: 0.5em;
 }
 
 /* Keep a small inset on phones and preserve the hierarchy of nested toggles. */
@@ -1509,8 +1509,11 @@ textarea {
 	margin-top: 0.25em;
 }
 
-.ProseMirror [data-type='detailsContent']:has(> [data-type='poetry']:first-child:not(:has(> p.arabic-text-block))) {
-	padding-top: 0.55em;
+.ProseMirror [data-type='detailsContent']:has(
+	> p:first-child:not(.arabic-text-block),
+	> blockquote:first-child:not(.arabic-quote)
+) {
+	padding-top: 0.25em;
 }
 
 .ProseMirror [data-type='detailsContent'] > [data-type='poetry']:first-child:not(:has(> p.arabic-text-block)) {
