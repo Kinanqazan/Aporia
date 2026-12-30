@@ -5,7 +5,7 @@
 	import { onMount, onDestroy, getContext, untrack } from 'svelte';
 	import { Editor, Extension, ResizableNodeView, mergeAttributes } from '@tiptap/core';
 	import type { JSONContent, ResizableNodeViewDirection } from '@tiptap/core';
-	import { Selection, Plugin, TextSelection, type Transaction } from '@tiptap/pm/state';
+	import { Selection, NodeSelection, Plugin, TextSelection, type Transaction } from '@tiptap/pm/state';
 	import { Decoration, DecorationSet } from '@tiptap/pm/view';
 	import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 	import StarterKit from '@tiptap/starter-kit';
@@ -17,6 +17,7 @@
 	import { Commands } from '$lib/editor/extensions/Commands';
 	import { createTodoPageGuard, todoPageListCount } from '$lib/editor/todo-page-guard';
 	import { DetailsClipboard } from '$lib/editor/extensions/DetailsClipboard';
+	import { handleToggleHeadingBeforeInput, insertParagraphBesideToggleHeading } from '$lib/editor/extensions/ToggleHeadingEnter';
 	import { PreserveDetailsLevel } from '$lib/editor/extensions/PreserveDetailsLevel';
 	import { DatabaseBlock } from '$lib/editor/extensions/DatabaseBlockExtension.svelte';
 	import { LinkBookmark, linkBookmarkHost, normalizeLinkBookmarkUrl } from '$lib/editor/extensions/LinkBookmark';
@@ -51,6 +52,7 @@
 	import AndroidFormattingSheet from '$lib/editor/AndroidFormattingSheet.svelte';
 	import { createAndroidFormattingSelection, createAndroidFormattingSelectionTracker, getAndroidFormattingSelection } from '$lib/editor/android-formatting-selection';
 	import { constrainImageSizeToWidth } from '$lib/editor/image-resize';
+	import { writeImageToClipboard } from '$lib/editor/image-clipboard';
 	import { createAutosaveController } from '$lib/editor/autosave-controller.js';
 	import { createSearchHighlightPlugin, searchHighlightKey } from '$lib/editor/search-highlight.js';
 	import { blockMenuHighlightKey, createBlockMenuHighlight } from '$lib/editor/block-menu-highlight';
@@ -398,6 +400,8 @@
 	// panning only affect this temporary preview layer.
 	type ImageViewerImage = { src: string; alt: string; title: string };
 	let imageViewer = $state<ImageViewerImage | null>(null);
+	let imageCopyError = $state(false);
+	let imageCopyErrorTimer: ReturnType<typeof setTimeout>;
 	let imageViewerZoom = $state(1);
 	let imageViewerPan = $state({ x: 0, y: 0 });
 	let isImageViewerPanning = $state(false);
@@ -461,7 +465,9 @@
 
 	function handleImageViewerKeydown(event: KeyboardEvent) {
 		if (!imageViewer) return;
-		if (event.key === 'Escape') {
+		if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'c') {
+			copyImage(event, imageViewer.src);
+		} else if (event.key === 'Escape') {
 			event.preventDefault();
 			closeImageViewer();
 		} else if (event.key === '+' || event.key === '=') {
@@ -474,6 +480,24 @@
 			event.preventDefault();
 			resetImageViewer();
 		}
+	}
+
+	function copyImage(event: Event, src: string, html?: string): boolean {
+		if (!src) return false;
+		clearTimeout(imageCopyErrorTimer);
+		imageCopyError = false;
+		const showError = () => {
+			imageCopyError = true;
+			clearTimeout(imageCopyErrorTimer);
+			imageCopyErrorTimer = setTimeout(() => imageCopyError = false, 5000);
+		};
+		if (typeof navigator.clipboard?.write !== 'function' || typeof ClipboardItem === 'undefined') {
+			showError();
+			return false;
+		}
+		event.preventDefault();
+		void writeImageToClipboard(src, html).catch(showError);
+		return true;
 	}
 
 	function handleImageViewerPointerDown(event: PointerEvent) {
@@ -631,6 +655,12 @@
 	// <summary> for accessibility while this attribute gives us Notion-style H1-H3
 	// visual variants.
 	const ToggleHeading = Details.extend({
+		addKeyboardShortcuts() {
+			return {
+				...this.parent?.(),
+				Enter: () => insertParagraphBesideToggleHeading(this.editor.view)
+			};
+		},
 		addAttributes() {
 			return {
 				...(this.parent?.() ?? {}),
@@ -1844,6 +1874,9 @@
 						if (isLocked) return false;
 						const file = imageFileFrom(event.clipboardData?.files);
 						if (file) {
+							// Keep the editor block and asset reference when pasting within Aporia.
+							if (slice.content.childCount === 1 && slice.content.firstChild?.type.name === 'image' &&
+								event.clipboardData?.getData('text/html').includes('data-aporia-image-copy=')) return false;
 							event.preventDefault();
 							void uploadImage(file, view.state.selection.from);
 							return true;
@@ -1852,6 +1885,14 @@
 						return linkPaste.handlePaste(view, event, slice);
 					},
 					handleDOMEvents: {
+						copy: (view, event) => {
+							const { selection } = view.state;
+							if (imageViewer || !(selection instanceof NodeSelection) || selection.node.type.name !== 'image') return false;
+							const { dom } = view.serializeForClipboard(selection.content());
+							dom.querySelector('img')?.setAttribute('data-aporia-image-copy', 'true');
+							return copyImage(event, selection.node.attrs.src, dom.innerHTML);
+						},
+						beforeinput: handleToggleHeadingBeforeInput,
 						click: (view, event) => {
 							if (isLocked) return false;
 							const target = event.target;
@@ -1872,30 +1913,8 @@
 						const position = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? view.state.selection.from;
 						void uploadDroppedFiles(files, position);
 						return true;
-					},
-					handleKeyDown: (view, event) => {
-					if (event.key === 'Enter' && !event.shiftKey) {
-						const { state } = view;
-						const { selection } = state;
-						const { empty } = selection;
-						if (empty) {
-							const fromNode = selection.$from;
-							const parent = fromNode.parent;
-							if (parent.type.name === 'detailsSummary') {
-								if (fromNode.parentOffset === 0) {
-									const detailsNodeDepth = fromNode.depth - 1;
-									const detailsStartPos = fromNode.before(detailsNodeDepth);
-									const tr = state.tr.insert(detailsStartPos, view.state.schema.nodes.paragraph.create());
-									view.dispatch(tr);
-									event.preventDefault();
-									return true;
-								}
-							}
-						}
 					}
-					return false;
-				}
-			},
+				},
 			onSelectionUpdate: handleEditorSelectionUpdate,
 			onTransaction: ({ transaction }) => {
 				editorRevision += 1;
@@ -2157,6 +2176,7 @@
 			window.removeEventListener('dragend', handleDragEnd, { capture: true });
 			editorElement?.removeEventListener('dblclick', handleEditorImageClick);
 			window.removeEventListener('keydown', handleImageViewerKeydown);
+			clearTimeout(imageCopyErrorTimer);
 			window.removeEventListener('popstate', handleImageViewerPopstate);
 			window.removeEventListener('keydown', handlePageLockShortcut);
 			window.removeEventListener('resize', handleResize);
@@ -3832,6 +3852,9 @@
 			{/if}
 		</div>
 	{/if}
+	{#if imageCopyError}
+		<p class="image-copy-error" role="status">Couldn’t copy the image. Try the browser’s Copy image menu.</p>
+	{/if}
 </article>
 
 <style>
@@ -4684,6 +4707,22 @@
 		background: rgba(15, 15, 18, 0.9);
 		backdrop-filter: blur(3px);
 		color: white;
+	}
+
+	.image-copy-error {
+		position: fixed;
+		top: calc(76px + env(safe-area-inset-top));
+		right: max(24px, env(safe-area-inset-right));
+		left: max(24px, env(safe-area-inset-left));
+		width: fit-content;
+		margin-left: auto;
+		z-index: 1002;
+		border: 1px solid var(--border-color);
+		border-radius: 8px;
+		background: var(--bg-sidebar);
+		color: var(--text-main);
+		padding: 8px 12px;
+		font-size: 14px;
 	}
 
 	.image-viewer-close {

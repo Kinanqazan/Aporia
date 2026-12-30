@@ -57,6 +57,8 @@
 	}
 	let editorTextSize = $state(initialEditorTextSize());
 	let isMobile = $state(false);
+	let mobileViewportHeight = $state<number | null>(null);
+	let mobileViewportTop = $state<number | null>(null);
 	let isNativeAndroidApp = $state(false);
 	let isTrashOpen = $state(false);
 	let isSettingsOpen = $state(false);
@@ -666,6 +668,14 @@
 	}
 
 	onMount(() => {
+		const viewport = window.visualViewport;
+		const updateMobileViewport = () => {
+			// The keyboard can shrink and pan the visual viewport without resizing
+			// the layout viewport. Leave pinch zoom under the browser's control.
+			const useVisualViewport = isMobile && viewport?.scale === 1;
+			mobileViewportHeight = useVisualViewport ? viewport.height : null;
+			mobileViewportTop = useVisualViewport ? viewport.offsetTop : null;
+		};
 		const handleResize = () => {
 			const nextIsMobile = window.innerWidth < 768;
 
@@ -676,6 +686,7 @@
 				isMobile = nextIsMobile;
 				if (nextIsMobile) isSidebarOpen = false;
 			}
+			updateMobileViewport();
 		};
 		
 		handleResize();
@@ -687,6 +698,8 @@
 		const updateStatusTimer = setInterval(() => { if (data.serverUpdatesEnabled) void refreshUpdateStatus(); }, 60 * 60 * 1000);
 		isNativeAndroidApp = /AporiaAndroid/i.test(navigator.userAgent);
 		window.addEventListener('resize', handleResize);
+		viewport?.addEventListener('resize', updateMobileViewport);
+		viewport?.addEventListener('scroll', updateMobileViewport);
 		const handleNativeShare = () => void processNativeShares();
 		window.addEventListener('aporia-native-share', handleNativeShare);
 		void processNativeShares();
@@ -775,6 +788,8 @@
 			clearTimeout(updateRetryTimer);
 			clearTimeout(cleanupMessageTimer);
 			window.removeEventListener('resize', handleResize);
+			viewport?.removeEventListener('resize', updateMobileViewport);
+			viewport?.removeEventListener('scroll', updateMobileViewport);
 			window.removeEventListener('aporia-native-share', handleNativeShare);
 			window.removeEventListener('click', handleClickOutside);
 			window.removeEventListener('focus', refreshTrashOnFocus);
@@ -1189,6 +1204,8 @@
 	class="app-container" 
 	class:sidebar-closed={!isSidebarOpen} 
 	class:mobile={isMobile} 
+	style:--mobile-viewport-height={mobileViewportHeight === null ? null : `${mobileViewportHeight}px`}
+	style:--mobile-viewport-top={mobileViewportTop === null ? null : `${mobileViewportTop}px`}
 	style:--sidebar-width="{sidebarWidth}px"
 	style:--editor-font-size="{editorTextSize}px"
 	style:--editor-font-scale="{editorTextSize / 16}"

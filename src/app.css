@@ -1079,8 +1079,16 @@ textarea {
 	}
 }
 
+.app-container.mobile {
+	position: fixed;
+	top: var(--mobile-viewport-top, 0px);
+	left: 0;
+	height: var(--mobile-viewport-height, 100dvh);
+	min-height: 0;
+}
+
 :root.dark .mobile {
-	--bg-canvas: #121212;
+	--sidebar-surface: #25272a;
 }
 
 .mobile .main-content {
@@ -1453,7 +1461,7 @@ textarea {
 	display: none;
 }
 
-.ProseMirror [data-type='details'][data-heading-level='1'] summary {
+.ProseMirror [data-type='details'][data-heading-level='1'] > div > summary {
 	font-size: 1.8em;
 	font-weight: 600;
 	line-height: 1.35;
@@ -1463,7 +1471,7 @@ textarea {
 	top: calc((2.43em - 20px) / 2);
 }
 
-.ProseMirror [data-type='details'][data-heading-level='2'] summary {
+.ProseMirror [data-type='details'][data-heading-level='2'] > div > summary {
 	font-size: 1.4em;
 	font-weight: 600;
 	line-height: 1.4;
@@ -1473,7 +1481,7 @@ textarea {
 	top: calc((1.96em - 20px) / 2);
 }
 
-.ProseMirror [data-type='details'][data-heading-level='3'] summary {
+.ProseMirror [data-type='details'][data-heading-level='3'] > div > summary {
 	font-size: 1.2em;
 	font-weight: 600;
 	line-height: 1.5;
@@ -1841,31 +1849,6 @@ textarea {
 	opacity: 0.55;
 }
 
-/* Always show drag handle in phone mode and on touch screens */
-.mobile .task-item-drag-handle {
-	left: auto;
-	right: 0;
-	width: 28px;
-	opacity: 0.65 !important;
-}
-
-.mobile .ProseMirror ul[data-type="taskList"] li {
-	padding-right: 34px;
-}
-
-@media (max-width: 768px) {
-	.task-item-drag-handle {
-		left: auto;
-		right: 0;
-		width: 28px;
-		opacity: 0.65 !important;
-	}
-
-	.ProseMirror ul[data-type="taskList"] li {
-		padding-right: 34px;
-	}
-}
-
 @media (pointer: coarse) {
 	.task-item-drag-handle {
 		opacity: 0.65 !important;
@@ -1913,6 +1896,7 @@ textarea {
 	z-index: 10;
 }
 
+.mobile .task-item-drag-handle,
 .ProseMirror[contenteditable="false"] .task-item-drag-handle,
 .editor-container.locked .task-item-drag-handle {
 	display: none !important;

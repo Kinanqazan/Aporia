@@ -7,6 +7,7 @@ import { EditorState, NodeSelection, TextSelection } from '@tiptap/pm/state';
 import { Slice, type Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { detailsClipboardRange, createDetailsClipboardPlugin } from './extensions/DetailsClipboard.ts';
 import { createPreserveDetailsLevelPlugin } from './extensions/PreserveDetailsLevel.ts';
+import { handleToggleHeadingBeforeInput, insertParagraphBesideToggleHeading } from './extensions/ToggleHeadingEnter.ts';
 
 const schema = getSchema([StarterKit, Details.extend({
 	addAttributes() {
@@ -34,6 +35,47 @@ function copiedSlice(state: EditorState) {
 	const range = detailsClipboardRange(state);
 	return range ? state.doc.slice(range.from, range.to) : state.selection.content();
 }
+
+test('soft-keyboard Enter after an open or collapsed toggle inserts and focuses a sibling paragraph', () => {
+	for (const open of [false, true]) {
+		const heading = toggle('Test', 'Existing body', 3, open);
+		const following = paragraph('Following block');
+		let state = editorState([heading, following]);
+		state = state.apply(state.tr.setSelection(TextSelection.create(state.doc, 6)));
+		const view = {
+			editable: true,
+			get state() { return state; },
+			dispatch(tr: typeof state.tr) { state = state.apply(tr); }
+		} as Parameters<typeof handleToggleHeadingBeforeInput>[0];
+		let prevented = false;
+		const handled = handleToggleHeadingBeforeInput(view, {
+			inputType: 'insertParagraph', cancelable: true,
+			preventDefault() { prevented = true; }
+		} as InputEvent);
+
+		assert.equal(handled, true);
+		assert.equal(prevented, true);
+		assert.deepEqual(state.doc.toJSON(), schema.node('doc', null, [heading, paragraph(), following]).toJSON());
+		assert.equal(state.selection.from, heading.nodeSize + 1);
+	}
+});
+
+test('Enter in a nested heading inserts beside that heading within its enclosing body', () => {
+	const inner = toggle('Inner', 'Nested body', 1, true);
+	const outer = toggle('Outer', [inner], 3, true);
+	let state = editorState([outer]);
+	const innerPos = outer.firstChild!.nodeSize + 2;
+	state = state.apply(state.tr.setSelection(TextSelection.create(state.doc, innerPos + 2 + 'Inner'.length)));
+	const view = {
+		editable: true,
+		get state() { return state; },
+		dispatch(tr: typeof state.tr) { state = state.apply(tr); }
+	} as Parameters<typeof insertParagraphBesideToggleHeading>[0];
+
+	assert.equal(insertParagraphBesideToggleHeading(view), true);
+	assert.deepEqual(state.doc.firstChild!.toJSON(), toggle('Outer', [inner, paragraph()], 3, true).toJSON());
+	assert.equal(state.selection.from, innerPos + inner.nodeSize + 1);
+});
 
 for (const open of [false, true]) {
 	test(`copying a complete ${open ? 'open' : 'collapsed'} heading includes all nested blocks`, () => {
